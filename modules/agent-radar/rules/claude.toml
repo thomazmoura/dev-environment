@@ -171,7 +171,11 @@ detail = "shell running"
 # The counter splits Bash tasks by kind and joins them, so a shell next to a
 # monitor reads `· 1 shell, 2 monitors` (Claude Code 2.1.328, the footer's
 # counter function); the optional tail keeps that one a shell.
-line_regex = ['^\s+\S.*\s·\s+\d+\s+shells?(,\s+\d+\s+monitors?)?\s*$']
+#
+# Since Claude Code 2.1.332 the footer can end with a hint after the counter:
+#   ⏵⏵ auto mode on · 1 shell · ↓ to manage
+# The second optional group takes it, so `\s*$` still anchors the line.
+line_regex = ['^\s+\S.*\s·\s+\d+\s+shells?(,\s+\d+\s+monitors?)?(\s+·\s+↓\s+to\s+manage)?\s*$']
 not = [
   { contains = ["do you want to proceed?"] },
   { contains = ["waiting for permission"] },
@@ -191,7 +195,8 @@ detail = "monitor running"
 # The Artifact comment watcher prints `· 1 Artifact comment monitor` and does NOT
 # match (the word after the number is not `monitor`): it is a passive watch that
 # can sit there all day, which is idle, not background.
-line_regex = ['^\s+\S.*\s·\s+\d+\s+monitors?\s*$']
+# Same optional `· ↓ to manage` tail as background_shells.
+line_regex = ['^\s+\S.*\s·\s+\d+\s+monitors?(\s+·\s+↓\s+to\s+manage)?\s*$']
 not = [
   { contains = ["do you want to proceed?"] },
   { contains = ["waiting for permission"] },
@@ -208,7 +213,8 @@ detail = "tasks running"
 # and a subagent...), the counter stops naming them:
 #   ⏵⏵ auto mode on · 2 background tasks
 # Subagent rows still win through background_agents above.
-line_regex = ['^\s+\S.*\s·\s+\d+\s+background\s+tasks?\s*$']
+# Same optional `· ↓ to manage` tail as background_shells.
+line_regex = ['^\s+\S.*\s·\s+\d+\s+background\s+tasks?(\s+·\s+↓\s+to\s+manage)?\s*$']
 not = [
   { contains = ["do you want to proceed?"] },
   { contains = ["waiting for permission"] },
