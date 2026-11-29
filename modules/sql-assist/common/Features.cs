@@ -1,7 +1,7 @@
 // What a code action or a completion is (each dialect's CodeActions/ and Completions/), and what
 // it gets to work with. Adding one: a class implementing ICodeAction or ICompletion, and a line
 // in its dialect's CodeActions.All or Completions.All. Server.cs builds the capabilities from
-// those lists.
+// those lists. A dialect may also check its documents against their database (IDiagnostics).
 namespace SqlAssist;
 
 // The document, the cursor's offset in its text, and the document's connection string (null
@@ -42,5 +42,16 @@ public interface ICompletion
     Task<IEnumerable<CompletionItem>> Complete(FeatureContext context, CancellationToken cancellation);
 }
 
+// What the database finds wrong in a document: names it doesn't know, a table's name where
+// its alias must be... Server.cs calls it on a document with a connection, once its text has
+// stayed the same for a moment, and publishes the result (textDocument/publishDiagnostics)
+public interface IDiagnostics
+{
+    // The errors in the document, checked on its connection. A failure to reach the database
+    // throws: the document then shows none
+    Task<Diagnostic[]> Check(Document document, string connectionString, CancellationToken cancellation);
+}
+
 // A server of sql-assist: its name, its connections (SqlClient, Npgsql...), and its features
-public sealed record Dialect(string Name, Connections Connections, ICodeAction[] CodeActions, ICompletion[] Completions);
+public sealed record Dialect(string Name, Connections Connections, ICodeAction[] CodeActions, ICompletion[] Completions,
+    IDiagnostics? Diagnostics = null);

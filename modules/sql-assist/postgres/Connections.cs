@@ -41,19 +41,26 @@ public sealed class PostgresConnections : Connections
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellation);
-        await using var transaction = await connection.BeginTransactionAsync(cancellation);
         try
         {
-            await using (var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction))
-                await readOnly.ExecuteNonQueryAsync(cancellation);
-            await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = Timeout };
-            await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SchemaOnly, cancellation);
-            return Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToList();
+            return await Describe(connection, sql, cancellation);
         }
         catch (PostgresException e)
         {
             throw new FeatureException(e.MessageText);
         }
+    }
+
+    // The same on an open connection, each call in its own transaction. The server's error is
+    // the PostgresException, its Position counted in characters from the start of sql
+    public static async Task<List<string>> Describe(NpgsqlConnection connection, string sql, CancellationToken cancellation)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellation);
+        await using (var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction))
+            await readOnly.ExecuteNonQueryAsync(cancellation);
+        await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = Timeout };
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SchemaOnly, cancellation);
+        return Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToList();
         // Never committed: disposing the transaction rolls it back
     }
 
