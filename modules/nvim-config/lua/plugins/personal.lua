@@ -95,7 +95,8 @@ return {
 
   -- Steward: the environment's settings as text. :Steward projects edits
   -- ~/.config/dev-environment/projects.json, the folders tmux's prefix+/ offers
-  -- (Ctrl-E there, or the picker pane's Steward). Not on GitHub yet: loaded only
+  -- (Ctrl-E there, or the picker pane's Steward); :Steward settings edits
+  -- project-settings.json, the settings per project (config/project_settings.lua). Not on GitHub yet: loaded only
   -- where the code folder has its checkout.
   {
     'thomazmoura/steward.nvim',
