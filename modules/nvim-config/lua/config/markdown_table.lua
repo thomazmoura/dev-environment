@@ -17,8 +17,8 @@
 -- drawn the same way but uncut, as plain text (markview's own tables don't scroll sideways),
 -- the size of <Leader>z's zoom float at most, scrolled sideways with zl/zh; <Leader><CR> opens
 -- it alone in a tab, as <Leader>Z zooms (config/zoom.lua). <Esc> closes either back on the
--- table, z zooms the popup to a tab, H/L move to the previous/next cell of the row (L on the
--- last one to the line's end, as $) and J/K to the cell below/above (as j/k), as <CR>,
+-- table, z zooms the popup to a tab, H/L move to the previous/next cell of the row (the line's
+-- end, as $, counting as one after the last) and J/K to the cell below/above (as j/k), as <CR>,
 -- <Leader><CR>, H/L and J/K do on a dadbod result's cell (config/dbout_cell.lua,
 -- config/dbout_move.lua, after/ftplugin/dbout.lua).
 local M = {}
@@ -318,7 +318,7 @@ end
 
 --- Moves the cursor count cells left (-1) or right (1) in the popup's table, its columns widths
 --- wide, onto the value's first character (the cell's first on a border line or an empty cell);
---- L on the last cell goes on to the line's end
+--- the line's end counts as one more cell after the last
 local function move(widths, direction, count)
   -- Each cell's first display column, after its border and space (│ cell │ cell │)
   local starts, col = {}, 2
@@ -335,19 +335,29 @@ local function move(widths, direction, count)
   for c, start in ipairs(starts) do
     if start - 2 <= vcol then current = c end
   end
-  -- L on the last cell goes on to the line's end, as $ (and as in dadbod's results)
-  if direction > 0 and current == #starts then
-    vim.cmd.normal({ '$', bang = true })
-    return
-  end
-  local target = math.max(1, math.min(#starts, current + direction * count))
 
-  local first = byte_at(line, starts[target]) or 0
-  -- The border lines: the top, the separator under the header and the bottom
+  --- The byte a cell is moved onto: its value's first character (the cell's first on a border
+  --- line or an empty cell)
   local border = row == 1 or row == 3 or row == vim.api.nvim_buf_line_count(0)
-  local last = byte_at(line, starts[target] + widths[target]) or #line
-  local blank = not border and line:sub(first + 1, last):find('%S') or nil
-  vim.api.nvim_win_set_cursor(0, { row, first + (blank or 1) - 1 })
+  local function landing(c)
+    local first = byte_at(line, starts[c]) or 0
+    local last = byte_at(line, starts[c] + widths[c]) or #line
+    local blank = not border and line:sub(first + 1, last):find('%S') or nil
+    return first + (blank or 1) - 1
+  end
+
+  -- The line's end, past the last cell's value, is one more cell, as in dadbod's results: L
+  -- goes there from the last cell, as $, and H comes back to the last one
+  local last_char = #line - 1 + vim.str_utf_start(line, #line)
+  if current == #starts and byte >= last_char and byte > landing(#starts) then
+    current = #starts + 1
+  end
+  local target = math.max(1, math.min(#starts + 1, current + direction * count))
+  if target > #starts then
+    vim.cmd.normal({ '$', bang = true })
+  else
+    vim.api.nvim_win_set_cursor(0, { row, landing(target) })
+  end
 end
 
 --- The table under the cursor drawn whole as text (markview's tables don't scroll sideways), in
