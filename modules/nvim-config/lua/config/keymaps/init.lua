@@ -31,6 +31,9 @@ end, { desc = 'Quit window (save / discard / cancel)' })
 map('n', '<Leader>z', function() require('config.zoom').toggle_float() end, { desc = 'Zoom window (float)' })
 map('n', '<Leader>Z', function() require('config.zoom').toggle_tab() end, { desc = 'Zoom window (tab)' })
 
+-- Command palette, as VS Code's Ctrl+Shift+P (config/command_palette.lua)
+map('n', '<C-S-p>', function() require('config.command_palette').open() end, { desc = 'Command palette' })
+
 -- Quickfix window toggle
 map('n', '<Leader>Q', function()
   local open = vim.fn.getqflist({ winid = 0 }).winid ~= 0
