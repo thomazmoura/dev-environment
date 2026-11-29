@@ -348,7 +348,8 @@ return {
       })
       -- Postgres: our own server (modules/sql-assist), as sqlserver_assist is for SQL
       -- Server: "Expand *" in the code actions, join conditions and INSERT column lists
-      -- in the completion. No "Toggle ;" (Postgres requires it) and no statements (<Leader>r
+      -- in the completion, and the errors the database finds in the queries (postgres_lsp,
+      -- unconnected, finds the syntax errors only). No "Toggle ;" (Postgres requires it) and no statements (<Leader>r
       -- cuts them in Lua, config/sql_split_postgres.lua). Without the .NET diagnostics server
       vim.lsp.config('postgres_assist', {
         cmd = { home .. '/.language-servers/postgres-assist/PostgresAssist' },

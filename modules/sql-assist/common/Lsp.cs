@@ -42,6 +42,15 @@ public record CompletionItem(
     CompletionItemLabelDetails? LabelDetails = null, string? Documentation = null);
 public record CompletionList(bool IsIncomplete, CompletionItem[] Items);
 
+// textDocument/publishDiagnostics
+public record Diagnostic(Range Range, int Severity, string Message, string? Source = null, string? Code = null);
+public record PublishDiagnosticsParams(string Uri, int? Version, Diagnostic[] Diagnostics);
+
+public static class DiagnosticSeverity
+{
+    public const int Error = 1;
+}
+
 // window/showMessage
 public record ShowMessageParams(int Type, string Message);
 

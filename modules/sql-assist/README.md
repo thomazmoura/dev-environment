@@ -43,6 +43,14 @@ The same, for Postgres:
 - **Completion:** after a join's `ON`, the foreign keys' conditions (`pg_constraint`; a table
   without its schema is found along the search path), and after `INSERT [INTO] <table> (`,
   the columns an INSERT sets (`pg_attribute`, without identity, generated and serial columns).
+- **Diagnostics:** the errors the database finds in each query (SELECT, WITH, INSERT, UPDATE,
+  DELETE, MERGE, VALUES, TABLE) of a connected document: a table's name where the FROM gave it
+  an alias, a column or table that isn't there... Each statement is described as Expand *'s
+  probe is (parsed and planned, never run, in a read-only transaction never committed), half a
+  second after the text stops changing. Postgres stops at a statement's first error, so a
+  statement shows one at a time. Syntax errors are left to postgres_lsp, which has no
+  connection (it would need one per workspace, not per buffer). A table that an earlier
+  statement of the document creates is flagged, since it isn't there until that one runs.
 
 No "Toggle ;" (Postgres requires every `;`) and no statements request: `<Leader>r` cuts Postgres
 statements in Lua (`config/sql_split_postgres.lua`). Postgres has no parser to call from C#
@@ -95,6 +103,7 @@ Standard LSP over stdio, with positions in UTF-16 (LSP's default):
 | `textDocument/codeAction` | → | The actions offered at the range's start. No edit, just `data: { id, uri, version, position }` |
 | `codeAction/resolve` | → | Does the work and returns `edit.documentChanges`, versioned so a stale edit is refused. Failures come back as an LSP error with a message |
 | `textDocument/completion` | → | Items with a `textEdit` over the word typed |
+| `textDocument/publishDiagnostics` | ← | postgres-assist. The database's errors in a connected document, after each change, `didOpen` and `postgres/connection`. Cleared when the document loses its connection |
 | `window/showMessage` | ← | A completion's failure (unreachable server...) |
 | `sqlserver/connection` | → | sqlserver-assist. Notification `{ textDocument: { uri }, connectionString: string \| null }`: the document's SqlClient connection string, or none |
 | `postgres/connection` | → | postgres-assist. The same, with an Npgsql connection string |

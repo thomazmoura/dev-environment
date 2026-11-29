@@ -6,8 +6,9 @@
 -- - sqlserver-assist (sqlserver_assist, modules/sql-assist) with sqlserver/connection, a
 --   SqlClient connection string, for "Expand *" and the join/INSERT completions.
 -- A postgres: or postgresql: URL: postgres-assist (postgres_assist, modules/sql-assist) with
--- postgres/connection, an Npgsql connection string, for the same features. postgres_lsp gets
--- none (plugins/lsp.lua turns its connection off).
+-- postgres/connection, an Npgsql connection string, for the same features and the database's
+-- diagnostics (a table's name where its alias goes...). postgres_lsp gets none (plugins/lsp.lua
+-- turns its connection off): it reports the syntax errors only.
 -- config/sql_dialect.lua calls M.sync when it attaches the servers to a buffer, and LspAttach
 -- does when one starts. A write does too: a buffer written under a new name (dbui_buffers.lua
 -- moves query buffers) is reopened by NeoVim under its new URI, which the servers connect again. The password comes from config/dadbod_locksmith.lua, as it does
