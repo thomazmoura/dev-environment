@@ -84,6 +84,10 @@ if add('markview.nvim') then
         end,
       },
     },
+    -- Tables cut at the window's edge, as it wraps (config/markdown_table.lua)
+    renderers = {
+      markdown_table = function(...) return require("config.markdown_table").render(...) end,
+    },
   })
   vim.cmd.runtime('plugin/markview.lua')
 end

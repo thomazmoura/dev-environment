@@ -156,6 +156,10 @@ return {
       markdown = {
         list_items = { shift_width = 2 },
       },
+      -- Tables cut at the window's edge when it wraps (config/markdown_table.lua)
+      renderers = {
+        markdown_table = function(...) return require('config.markdown_table').render(...) end,
+      },
     },
   },
 }
