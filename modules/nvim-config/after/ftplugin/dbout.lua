@@ -33,7 +33,8 @@ vim.cmd([[silent! call extend(db_ui#schemas#get('postgresql'),
 -- The header stays at the top while the rows scroll under it (config/dbout_pin.lua)
 vim.schedule(require('config.dbout_pin').sync)
 
--- H and L move to the previous and next cell of the row (config/dbout_move.lua)
+-- H and L move to the previous and next cell of the row, L on the last one to the line's end
+-- (config/dbout_move.lua)
 for lhs, direction in pairs({ H = -1, L = 1 }) do
   vim.keymap.set('n', lhs, function()
     local count = vim.v.count1

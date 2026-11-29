@@ -1,5 +1,6 @@
 -- H and L in dadbod's results (after/ftplugin/dbout.lua) move to the previous and next cell of
--- the row, onto its value's first character (a count moves that many cells).
+-- the row, onto its value's first character (a count moves that many cells). L on the last
+-- cell goes on to the line's end, as $.
 --
 -- The cells are the runs of the dash line under the result's header, as dadbod-ui's ic reads
 -- them: those config/dbout_compact.lua laid out (sqlcmd's and psql's, runs split by spaces)
@@ -49,6 +50,11 @@ function M.move(direction, count)
   local current = 0
   for n, cell in ipairs(cells) do
     if cell[1] <= vcol then current = n end
+  end
+  -- L on the last cell goes on to the line's end, as $, to read a value longer than the cell
+  if direction > 0 and current == #cells then
+    vim.cmd.normal({ '$', bang = true })
+    return true
   end
   local target = cells[math.max(1, math.min(#cells, current + direction * count))]
   if not target then return true end
