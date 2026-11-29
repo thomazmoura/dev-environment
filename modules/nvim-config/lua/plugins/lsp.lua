@@ -492,8 +492,8 @@ return {
   },
 
   -- Java through jdtls (Eclipse JDT), from modules/neovim-lsp/Setup-NeoVimLSP.ps1,
-  -- run on Java 25, which it needs; projects build and debug on the JDK 21
-  -- (JavaSE-21). Both are apt packages of the host and the image. nvim-jdtls
+  -- run on Java 25, which it needs; projects build and debug on the JDK their
+  -- build file declares (JavaSE-21 or JavaSE-25), loose sources on JavaSE-25. Both are apt packages of the host and the image. nvim-jdtls
   -- starts it, one per project, with the debug and test bundles of
   -- modules/debugging/Install-JavaDebug.ps1 that config/java_debug uses, and
   -- opens jdt:// URIs, so gd reaches the JDK's and the dependencies' classes.
@@ -539,7 +539,12 @@ return {
           settings = {
             java = {
               configuration = {
-                runtimes = jdk and { { name = 'JavaSE-21', path = jdk, default = true } } or nil,
+                -- Sources without a build file get the default (25); Maven and Gradle
+                -- projects get the runtime matching their declared release
+                runtimes = vim.tbl_filter(function(r) return r.path ~= nil end, {
+                  { name = 'JavaSE-21', path = jdk },
+                  { name = 'JavaSE-25', path = server_java, default = true },
+                }),
                 updateBuildConfiguration = 'interactive',
               },
               -- gd into a dependency shows its source, not a decompiled class
