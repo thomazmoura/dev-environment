@@ -6,9 +6,11 @@
 -- A buffer's dialect comes from, in order:
 --   1. a pin: :SqlDialect sqlserver|postgres, <Leader>dm / <Leader>dp
 --   2. its dadbod connection (b:db, then w:, t:, g:db), as DBUI query buffers have
---   3. its text: T-SQL or Postgres-only syntax (GO, [names], @vars / ::casts, $$, RETURNING)
---   4. DEFAULT
--- 3 and 4 are re-checked on InsertLeave and write. :SqlDialect auto (<Leader>da)
+--   3. its project's "sql": { "dialect": "sqlserver"|"postgres" } in
+--      ~/.config/dev-environment/project-settings.json (config/project_settings.lua)
+--   4. its text: T-SQL or Postgres-only syntax (GO, [names], @vars / ::casts, $$, RETURNING)
+--   5. DEFAULT
+-- 3 to 5 are re-checked on InsertLeave and write. :SqlDialect auto (<Leader>da)
 -- drops the pin. The lualine shows the dialect, with a "?" when it is the default.
 --
 -- A server starting here shows "Starting" in noice's LSP progress until it has answered
@@ -111,16 +113,27 @@ local function from_text(buf)
   if scores.postgres > scores.sqlserver then return 'postgres' end
 end
 
---- dialect, source ('pinned', 'dadbod', 'text' or 'default')
+--- The dialect project-settings.json gives the buffer's project, if it is one of the two
+local function from_project(buf)
+  local settings = require('config.project_settings').for_buffer(buf, 'sql')
+  local dialect = settings and settings.dialect
+  if dialect == nil then return end
+  if SERVERS[dialect] then return dialect end
+  vim.notify_once('project-settings.json: unknown sql dialect ' .. vim.inspect(dialect), vim.log.levels.WARN)
+end
+
+--- dialect, source ('pinned', 'dadbod', 'project', 'text' or 'default')
 local function decide(buf)
   local b = vim.b[buf]
   if b.sql_dialect_source == 'pinned' then return b.sql_dialect, 'pinned' end
   local dialect = from_dadbod(buf)
   if dialect then return dialect, 'dadbod' end
+  dialect = from_project(buf)
+  if dialect then return dialect, 'project' end
   dialect = from_text(buf)
   if dialect then return dialect, 'text' end
-  -- A tie keeps what the buffer had: an edit without markers changes nothing
-  if b.sql_dialect then return b.sql_dialect, b.sql_dialect_source end
+  -- A tie keeps what the text chose before: an edit without markers changes nothing
+  if b.sql_dialect_source == 'text' then return b.sql_dialect, 'text' end
   return DEFAULT, 'default'
 end
 
@@ -247,7 +260,7 @@ function M.setup()
         buffer = buf,
         callback = function()
           local source = vim.b[buf].sql_dialect_source
-          if source == 'text' or source == 'default' then M.refresh(buf) end
+          if source == 'project' or source == 'text' or source == 'default' then M.refresh(buf) end
         end,
       })
 
@@ -256,7 +269,7 @@ function M.setup()
       end
       map('<Leader>dm', 'sqlserver', 'SQL: SQL Server')
       map('<Leader>dp', 'postgres', 'SQL: Postgres')
-      map('<Leader>da', 'auto', 'SQL: dialect from connection/text')
+      map('<Leader>da', 'auto', 'SQL: dialect from connection/project/text')
     end,
   })
 

@@ -18,6 +18,7 @@ Personal dotfiles + dev environment. Each tool is a folder in `modules/`, deploy
 | .NET debugging in NeoVim (`<Leader>dr`/`dR` projects, `<Leader>dt` tests, attaching to `dotnet watch`), netcoredbg | `modules/nvim-config/lua/config/dotnet_debug/`, `modules/debugging/` | its `README.md` |
 | Java (jdtls) and Vue LSP, Java debugging in NeoVim (`<Leader>dr`/`dR`/`dt` in java buffers, attaching to JDWP on 5005) | `modules/nvim-config/lua/plugins/lsp.lua`, `modules/nvim-config/lua/config/java_debug/`, `modules/debugging/Install-JavaDebug.ps1` | `.claude/skills/nvim-config/SKILL.md` |
 | Project folders file (`~/.config/dev-environment/projects.json`) and steward.nvim (`:Steward projects`, `~/code/steward.nvim`) | `modules/tmux/scripts/project_folders.py`, `Get-ProjectFolders.py` | `.claude/skills/tmux-config/SKILL.md` |
+| Settings per project folder for NeoVim (`~/.config/dev-environment/project-settings.json`, e.g. a project's SQL dialect; `:Steward settings`) | `modules/nvim-config/lua/config/project_settings.lua`, `~/code/steward.nvim` (`lua/steward/settings/`) | `.claude/skills/nvim-config/SKILL.md` |
 | Global Claude Code skills (linked into `~/.claude/skills`) | `modules/skills/` | |
 
 Read the matching skill file before changing an area (Claude Code loads it automatically).
