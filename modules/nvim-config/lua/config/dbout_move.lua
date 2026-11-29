@@ -1,6 +1,6 @@
 -- H and L in dadbod's results (after/ftplugin/dbout.lua) move to the previous and next cell of
--- the row, onto its value's first character (a count moves that many cells). L on the last
--- cell goes on to the line's end, as $.
+-- the row, onto its value's first character (a count moves that many cells). The line's end
+-- counts as one more cell after the last: L goes there, as $, and H comes back from it.
 --
 -- The cells are the runs of the dash line under the result's header, as dadbod-ui's ic reads
 -- them: those config/dbout_compact.lua laid out (sqlcmd's and psql's, runs split by spaces)
@@ -72,30 +72,36 @@ function M.move(direction, count)
   end
 
   local line = vim.api.nvim_get_current_line()
+
+  --- The byte a cell is moved onto: its value's first character, as numbers are
+  --- right-aligned; the line's last when the row stops before the cell (empty values at the
+  --- end are trimmed)
+  local function landing(cell)
+    local first = byte_at(line, cell[1])
+    if not first then return math.max(0, #line - 1) end
+    local last = byte_at(line, cell[2] + 1) or #line
+    local blank = line:sub(first + 1, last):find('%S')
+    return first + (blank or 1) - 1
+  end
+
   local vcol = vim.api.nvim_strwidth(line:sub(1, col))
   local current = 0
   for n, cell in ipairs(cells) do
     if cell[1] <= vcol then current = n end
   end
-  -- L on the last cell goes on to the line's end, as $, to read a value longer than the cell
-  if direction > 0 and current == #cells then
+  -- The line's end, past the last cell's value, is one more cell: L goes there from the last
+  -- cell, as $, to read a value longer than the cell, and H comes back to the last one
+  local last_char = #line > 0 and #line - 1 + vim.str_utf_start(line, #line) or 0
+  if current == #cells and #cells > 0 and col >= last_char and col > landing(cells[#cells]) then
+    current = #cells + 1
+  end
+  local target = math.max(1, math.min(#cells + 1, current + direction * count))
+  if target > #cells then
     vim.cmd.normal({ '$', bang = true })
-    return true
-  end
-  local target = cells[math.max(1, math.min(#cells, current + direction * count))]
-  if not target then return true end
-
-  -- Onto the value's first character, as numbers are right-aligned; the line's end when the
-  -- row stops before the cell (empty values at the end are trimmed)
-  local first = byte_at(line, target[1])
-  if not first then
-    vim.api.nvim_win_set_cursor(0, { row, math.max(0, #line - 1) })
   else
-    local last = byte_at(line, target[2] + 1) or #line
-    local blank = line:sub(first + 1, last):find('%S')
-    vim.api.nvim_win_set_cursor(0, { row, first + (blank or 1) - 1 })
+    vim.api.nvim_win_set_cursor(0, { row, landing(cells[target]) })
+    M.reveal(dashes_lnum, cells[target][1], cells[target][2])
   end
-  M.reveal(dashes_lnum, target[1], target[2])
   return true
 end
 
