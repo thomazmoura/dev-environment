@@ -2,7 +2,7 @@
 
 Run through pdf2md (this folder) on the venv Install-PdfTools.ps1 creates, by
 pdfcat when piped and by NeoVim on opening a *.pdf (nvim-config's
-lua/config/pdf.lua).
+lua/config/as_markdown.lua).
 
 The conversion is pymupdf4llm's. On top of it, this:
 - keeps the library's messages off stdout, where they'd end up in the document;

@@ -33,6 +33,7 @@ sudo apt update \
     net-tools \
     openjdk-21-jdk-headless \
     openjdk-25-jre-headless \
+    pandoc \
     pkg-config \
     postgresql-client \
     powershell-lts \

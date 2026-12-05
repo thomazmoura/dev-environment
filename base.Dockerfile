@@ -31,6 +31,7 @@ RUN set -eux; \
     net-tools \
     openjdk-21-jdk-headless \
     openjdk-25-jre-headless \
+    pandoc \
     pkg-config \
     postgresql-client \
     procps \

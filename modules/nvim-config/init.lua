@@ -20,7 +20,7 @@ if vim.g.vscode then
 else
   require('config.clipboard')
   require('config.paste_image')
-  require('config.pdf')
+  require('config.as_markdown')
   require('config.keymaps')
   require('config.cmdline_normal')
   require('config.autocmds')
