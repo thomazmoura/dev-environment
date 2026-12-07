@@ -25,10 +25,17 @@ return {
     { '<Leader>dB', '<cmd>DBUIClose<cr><cmd>tabclose<cr>', desc = 'Close database UI' },
   },
   init = function()
-    -- <Leader>db, and the tmux picker's "DadBod (database)" pane (nvim -c DatabaseUI,
-    -- tmux/scripts/tmux-helpers.sh): DBUI in a new tab once locksmith is unlocked
-    vim.api.nvim_create_user_command('DatabaseUI', function() require('config.dadbod_locksmith').open_ui() end,
-      { desc = 'Database UI, once locksmith is unlocked' })
+    -- <Leader>db: DBUI in a new tab once locksmith is unlocked. With alone, the tmux picker's
+    -- "DadBod (database)" pane (nvim -c 'DatabaseUI alone', tmux/scripts/tmux-helpers.sh):
+    -- the tab it opened from closed, DBUI's the only one. An argument, not a bang: the pane
+    -- types its command into an interactive bash, whose history expansion takes the !
+    vim.api.nvim_create_user_command('DatabaseUI', function(args)
+      require('config.dadbod_locksmith').open_ui(args.args == 'alone')
+    end, {
+      nargs = '?',
+      complete = function() return { 'alone' } end,
+      desc = 'Database UI, once locksmith is unlocked (alone: as the only tab)',
+    })
 
     vim.g.db_ui_save_location = '~/.shared/sql-saved-queries'
     vim.g.db_ui_tmp_query_location = '~/.shared/sql-queries'

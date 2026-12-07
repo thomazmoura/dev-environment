@@ -396,10 +396,12 @@ pane_kind() {
       kind_command="nvim --cmd 'let g:no_statusline = 1' -c '$startup'"
       ;;
     "DadBod (database)")
-      # NeoVim followed by <Leader>db: DBUI in a new tab once locksmith is
-      # unlocked (:DatabaseUI, nvim-config/lua/plugins/database.lua). Through
-      # pwsh like NeoVim, and with its status bar: DBUI opens query buffers.
-      kind_command="nvim -c DatabaseUI"
+      # NeoVim with DBUI once locksmith is unlocked, its tab the only one: the
+      # one NeoVim started in is closed (:DatabaseUI alone,
+      # nvim-config/lua/plugins/database.lua). Through pwsh like NeoVim, and
+      # with its status bar: DBUI opens query buffers. Single quotes:
+      # pwsh_invocation wraps the whole command in double ones.
+      kind_command="nvim -c 'DatabaseUI alone'"
       ;;
     Codex) kind_command="codex" ;;
     "Open Code") kind_command="nvs use latest && opencode" ;;

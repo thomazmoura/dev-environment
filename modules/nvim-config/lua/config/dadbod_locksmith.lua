@@ -224,8 +224,11 @@ function M.with_password(url)
 end
 
 --- DBUI in a new tab, once locksmith is unlocked: asks for its password (again, even after it
---- was declined), and opens nothing when it stays locked
-function M.open_ui()
+--- was declined), and opens nothing when it stays locked. alone (:DatabaseUI alone, the tmux picker
+--- pane's DadBod) closes the tab it was opened from, leaving DBUI's the only one (so no
+--- tabline), and wipes the empty buffer NeoVim started with
+function M.open_ui(alone)
+  local origin = vim.api.nvim_get_current_tabpage()
   require('locksmith').unlock(function(ok, err)
     if not ok then
       notify('database UI not opened: ' .. (err or 'locksmith is locked'), vim.log.levels.WARN)
@@ -233,6 +236,19 @@ function M.open_ui()
     end
     vim.cmd.tabnew()
     vim.cmd.DBUI()
+    if not alone or not vim.api.nvim_tabpage_is_valid(origin) then return end
+    local left = {}
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(origin)) do
+      table.insert(left, vim.api.nvim_win_get_buf(win))
+    end
+    vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(origin))
+    for _, buf in ipairs(left) do
+      if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) == '' and not vim.bo[buf].modified
+        and vim.bo[buf].buftype == '' and vim.fn.bufwinid(buf) == -1
+        and vim.api.nvim_buf_line_count(buf) == 1 and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == '' then
+        pcall(vim.api.nvim_buf_delete, buf, {})
+      end
+    end
   end)
 end
 
