@@ -120,10 +120,12 @@ local function entry_name(from)
   return candidate
 end
 
---- Renames buf to file, dropping the unlisted buffer the old name is left in
+--- Renames buf to file, dropping the unlisted buffer the old name is left in. With :keepalt
+--- file, not nvim_buf_set_name: both make the old name's buffer the window's alternate, which
+--- would leave :b# pointing at the buffer dropped here (E86) instead of the query before
 local function rename(buf, file)
   local old = vim.api.nvim_buf_get_name(buf)
-  vim.api.nvim_buf_set_name(buf, file)
+  vim.api.nvim_buf_call(buf, function() vim.cmd('silent keepalt file ' .. vim.fn.fnameescape(file)) end)
   local left = buf_of(old)
   if left and left ~= buf and not vim.api.nvim_buf_is_loaded(left) then
     pcall(vim.api.nvim_buf_delete, left, { force = true })
