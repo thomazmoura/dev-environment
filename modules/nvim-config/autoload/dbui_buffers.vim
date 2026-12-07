@@ -1,6 +1,6 @@
-" dadbod-ui's Buffers list, its databases' connections, and dadbod's query of a result, for
-" lua/config/dbui_buffers.lua.
-" Both live in Vimscript dictionaries, which a call from Lua would only get a copy of, so they
+" dadbod-ui's Buffers list (and its drawing, newest first), its databases' connections, and
+" dadbod's query of a result, for lua/config/dbui_buffers.lua and after/ftplugin/dbui.lua.
+" All live in Vimscript dictionaries, which a call from Lua would only get a copy of, so they
 " are changed from here.
 
 " The drawer, or {} while DBUI was not opened yet
@@ -33,6 +33,47 @@ function! dbui_buffers#add(key, file) abort
     call add(buffers.list, a:file)
   endif
   call drawer.render()
+endfunction
+
+" An entry's time, from the stamp its name ends with (and the -2, -3... of a second one in the
+" same second), as a string that sorts in time order. '' for a file without one
+function! s:stamp(file) abort
+  let parts = matchlist(fnamemodify(a:file, ':t'), '\(\d\{4}\%(-\d\d\)\{5}\)\%(-\(\d\+\)\)\?$')
+  return empty(parts) ? '' : printf('%s-%04d', parts[1], str2nr(parts[2]))
+endfunction
+
+" A Buffers list newest first: by stamp, then later in the list first (the ones added this
+" session go at its end); files without a stamp last
+function! s:newest_first(list) abort
+  let items = map(copy(a:list), {i, file -> [s:stamp(file), i, file]})
+  call sort(items, {a, b -> a[0] ==# b[0] ? b[1] - a[1] : (a[0] <# b[0] ? 1 : -1)})
+  return map(items, 'v:val[2]')
+endfunction
+
+" dadbod-ui's drawer._render_buffers_section, listing the entries newest first. Only the
+" drawing changes: its list keeps dadbod-ui's order, oldest first
+function! dbui_buffers#render_buffers_section(db) abort dict
+  let buffers = a:db.buffers
+  call self.add('Buffers ('.len(buffers.list).')', 'toggle', 'buffers', self.get_toggle_icon('buffers', buffers), a:db.key_name, 1, { 'expanded': buffers.expanded })
+  if !buffers.expanded
+    return
+  endif
+  for buf in s:newest_first(buffers.list)
+    let buflabel = self.get_buffer_name(a:db, buf)
+    if self.dbui.is_tmp_location_buffer(a:db, buf)
+      let buflabel .= ' *'
+    endif
+    call self.add(buflabel, 'open', 'buffer', g:db_ui_icons.buffers, a:db.key_name, 2, { 'file_path': buf })
+  endfor
+endfunction
+
+" The drawer opening (after/ftplugin/dbui.lua, before its first render): its Buffers section
+" drawn newest first
+function! dbui_buffers#newest_first() abort
+  let drawer = s:drawer()
+  if !empty(drawer)
+    let drawer._render_buffers_section = function('dbui_buffers#render_buffers_section')
+  endif
 endfunction
 
 " <Tab> in the drawer (after/ftplugin/dbui.lua): the buffer or saved query under the cursor
