@@ -42,6 +42,30 @@ for lhs, direction in pairs({ H = -1, L = 1 }) do
     end
   end, { buffer = true, desc = direction < 0 and 'Previous cell' or 'Next cell' })
 end
+-- > and < grow and shrink the column under the cursor by a character (20> by 20), showing more
+-- or less of the values cut there (config/dbout_compact.lua); the cursor stays in its cell, and
+-- the window scrolls sideways to show the column's new end
+for lhs, sign in pairs({ ['>'] = 1, ['<'] = -1 }) do
+  vim.keymap.set('n', lhs, function()
+    local line = vim.api.nvim_get_current_line()
+    local vcol = vim.api.nvim_strwidth(line:sub(1, vim.fn.col('.') - 1))
+    local lnum = vim.fn.line('.')
+    local target, dashes, column = require('config.dbout_compact').resize(0, lnum, vcol, sign * vim.v.count1)
+    if not target then return end
+    -- The column's new end in view, the cursor moved along its cell when it would be left out
+    target = math.max(target, require('config.dbout_move').reveal(dashes, target, column[2], true))
+    -- Back from a display column to a byte, over the line laid out again
+    line = vim.api.nvim_get_current_line()
+    local byte, cells = 0, 0
+    while byte < #line do
+      local next = vim.str_utf_end(line, byte + 1) + byte + 1
+      cells = cells + vim.api.nvim_strwidth(line:sub(byte + 1, next))
+      if cells > target then break end
+      byte = next
+    end
+    vim.api.nvim_win_set_cursor(0, { lnum, byte })
+  end, { buffer = true, desc = sign > 0 and 'Grow the column' or 'Shrink the column' })
+end
 -- J and K move down and up as j and k, so shift can stay held to move between cells
 vim.keymap.set('n', 'J', 'j', { buffer = true, desc = 'Cell below' })
 vim.keymap.set('n', 'K', 'k', { buffer = true, desc = 'Cell above' })

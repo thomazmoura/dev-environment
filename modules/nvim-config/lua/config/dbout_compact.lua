@@ -32,6 +32,11 @@
 -- above the header and └─┴─┘ below the last row. A result at the top of the file gets a blank
 -- line above it to hold its ┌─┬─┐: NeoVim shows no virtual line above the first one (gg
 -- scrolls past it).
+--
+-- > and < in results (after/ftplugin/dbout.lua, with a count: 20>) grow and shrink the column
+-- under the cursor by a character, showing more or less of the values cut there (its header
+-- included): M.resize lays that result out again from the values kept here, in place, as a
+-- result's lines are the same whatever its widths. Until the buffer is read again.
 local M = {}
 
 local SEP = '\31'
@@ -75,17 +80,20 @@ local function width(text)
   return vim.api.nvim_strwidth(text)
 end
 
---- value as shown: line breaks as ↵, tabs as spaces, at most MAX_WIDTH cells
-local function shown(value)
+--- value as shown: line breaks as ↵, tabs as spaces, at most limit cells (MAX_WIDTH by
+--- default); and how wide it is whole
+local function shown(value, limit)
+  limit = limit or MAX_WIDTH
   local text = value:gsub('\r?\n', '↵'):gsub('\r', '↵'):gsub('\t', ' ')
-  if width(text) <= MAX_WIDTH then return text end
-  local n = MAX_WIDTH - 1
+  local whole = width(text)
+  if whole <= limit then return text, whole end
+  local n = limit - 1
   local cut = vim.fn.strcharpart(text, 0, n)
-  while width(cut) > MAX_WIDTH - 1 do
+  while width(cut) > limit - 1 do
     n = n - 1
     cut = vim.fn.strcharpart(text, 0, n)
   end
-  return cut .. '…'
+  return cut .. '…', whole
 end
 
 --- The rows of the result whose header is lines[first], as lists of values, and the line after
@@ -163,17 +171,24 @@ end
 
 --- Appends the result to out, the whole values of its lines to found, and the separators to
 --- draw over it to marks ({ line, byte, text }, 0-based) and its frame to frames
---- ({ line, side = 'left'|'right'|'above'|'below', text })
-local function render(header, rows, out, found, marks, frames, max)
-  local widths, right, texts = {}, {}, {}
+--- ({ line, side = 'left'|'right'|'above'|'below', text }). limits holds the widest each
+--- column is shown (MAX_WIDTH where it has none). Returns the columns' widths, and how wide
+--- each would be with nothing cut
+local function render(header, rows, out, found, marks, frames, max, limits)
+  limits = limits or {}
+  local widths, wholes, right, texts, names = {}, {}, {}, {}, {}
   for c, name in ipairs(header) do
-    widths[c] = math.max(width(name), 1)
+    local whole
+    names[c], whole = shown(name, limits[c])
+    widths[c], wholes[c] = math.max(width(names[c]), 1), math.max(whole, 1)
   end
   for r, row in ipairs(rows) do
     texts[r] = {}
     for c, value in ipairs(row) do
-      texts[r][c] = shown(value)
+      local whole
+      texts[r][c], whole = shown(value, limits[c])
       widths[c] = math.max(widths[c], width(texts[r][c]))
+      wholes[c] = math.max(wholes[c], whole)
       -- Right-aligned, as sqlcmd prints numbers: every value of the column is one
       if value ~= 'NULL' and value ~= '' then
         right[c] = right[c] ~= false and value:match('^%-?%d+%.?%d*$') ~= nil
@@ -220,7 +235,7 @@ local function render(header, rows, out, found, marks, frames, max)
     end
   end
 
-  add(header, header, false)
+  add(names, header, false)
   table.insert(frames, { #out - 1, 'above', rule('┌', '┬', '┐') })
   local dashes = {}
   for c, w in ipairs(widths) do
@@ -237,6 +252,48 @@ local function render(header, rows, out, found, marks, frames, max)
     add(texts[r], row, true)
   end
   table.insert(frames, { #out - 1, 'below', rule('└', '┴', '┘') })
+  return widths, wholes
+end
+
+--- Replaces lines first to last (0-based, end exclusive) of buf as if read from the file: not
+--- modified, and no undo step back. dadbod's preview window is nomodifiable and readonly, so
+--- that is lifted for the rewrite only: readonly would warn (W10) and stall for a second
+local function write(buf, first, last, lines)
+  local bo = vim.bo[buf]
+  local undolevels, modifiable, readonly = bo.undolevels, bo.modifiable, bo.readonly
+  bo.undolevels, bo.modifiable, bo.readonly = -1, true, false
+  vim.api.nvim_buf_set_lines(buf, first, last, false, lines)
+  bo.undolevels, bo.modifiable, bo.readonly, bo.modified = undolevels, modifiable, readonly, false
+end
+
+--- Sets render's frames and marks on buf, out's line 1 being buf's line offset + 1
+local function draw(buf, out, frames, marks, offset)
+  -- The frame first: the ├ comes ahead of the ─ over the dash line's first character only when
+  -- set ahead of it, or that ─ is drawn over the ├
+  for _, mark in ipairs(frames) do
+    local line, side, text = unpack(mark)
+    if side == 'left' or side == 'right' then
+      vim.api.nvim_buf_set_extmark(buf, ns, line + offset, side == 'left' and 0 or #out[line + 1], {
+        virt_text = { { text, 'DboutSeparator' } },
+        virt_text_pos = 'inline',
+      })
+    else
+      vim.api.nvim_buf_set_extmark(buf, ns, line + offset, 0, {
+        virt_lines = { { { text, 'DboutSeparator' } } },
+        virt_lines_above = side == 'above',
+        -- Scrolled sideways with the rows (zl), not cut at the window's edge
+        virt_lines_overflow = 'scroll',
+      })
+    end
+  end
+  for _, mark in ipairs(marks) do
+    vim.api.nvim_buf_set_extmark(buf, ns, mark[1] + offset, mark[2], {
+      virt_text = { { mark[3], 'DboutSeparator' } },
+      virt_text_pos = 'overlay',
+      -- Scrolled off to the left, an overlay is otherwise drawn at the window's edge
+      virt_text_hide = true,
+    })
+  end
 end
 
 function M.compact(buf)
@@ -246,9 +303,10 @@ function M.compact(buf)
   local expanded = false
   local function add(header, rows, max)
     if #out == 0 then table.insert(out, '') end
-    local first = #out + 1
-    render(header, rows, out, found, marks, frames, max)
-    table.insert(ranges, { header = first, last = #out })
+    local range = { header = #out + 1, columns = header, rows = rows, max = max, limits = {} }
+    range.widths, range.wholes = render(header, rows, out, found, marks, frames, max)
+    range.last = #out
+    table.insert(ranges, range)
   end
   while i <= #lines do
     local header, dashes = lines[i], lines[i + 1]
@@ -287,43 +345,56 @@ function M.compact(buf)
     })
   end
   cells[buf], results[buf] = found, ranges
-  if not vim.deep_equal(out, lines) then
-    -- As read from the file: not modified, and no undo step back to sqlcmd's text. dadbod's
-    -- preview window is nomodifiable (and readonly), so that is lifted for the rewrite only
-    local bo = vim.bo[buf]
-    local undolevels, modifiable = bo.undolevels, bo.modifiable
-    bo.undolevels, bo.modifiable = -1, true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, out)
-    bo.undolevels, bo.modifiable, bo.modified = undolevels, modifiable, false
-  end
+  if not vim.deep_equal(out, lines) then write(buf, 0, -1, out) end
 
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-  -- The frame first: the ├ comes ahead of the ─ over the dash line's first character only when
-  -- set ahead of it, or that ─ is drawn over the ├
-  for _, mark in ipairs(frames) do
-    local line, side, text = unpack(mark)
-    if side == 'left' or side == 'right' then
-      vim.api.nvim_buf_set_extmark(buf, ns, line, side == 'left' and 0 or #out[line + 1], {
-        virt_text = { { text, 'DboutSeparator' } },
-        virt_text_pos = 'inline',
-      })
-    else
-      vim.api.nvim_buf_set_extmark(buf, ns, line, 0, {
-        virt_lines = { { { text, 'DboutSeparator' } } },
-        virt_lines_above = side == 'above',
-        -- Scrolled sideways with the rows (zl), not cut at the window's edge
-        virt_lines_overflow = 'scroll',
-      })
-    end
+  draw(buf, out, frames, marks, 0)
+end
+
+--- The column of cols ({ from, to }..., 0-based display columns) at display column vcol
+local function column_at(cols, vcol)
+  local c = 1
+  for n, col in ipairs(cols) do
+    if col[1] <= vcol then c = n end
   end
-  for _, mark in ipairs(marks) do
-    vim.api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], {
-      virt_text = { { mark[3], 'DboutSeparator' } },
-      virt_text_pos = 'overlay',
-      -- Scrolled off to the left, an overlay is otherwise drawn at the window's edge
-      virt_text_hide = true,
-    })
+  return c
+end
+
+--- The result laid out that holds line lnum of buf; nil off one
+local function range_at(buf, lnum)
+  for _, range in ipairs(results[buf] or {}) do
+    if range.header <= lnum and lnum <= range.last then return range end
   end
+end
+
+--- Grows the column at line lnum, display column vcol (0-based), of buf by delta cells
+--- (shrinks it when negative), to at least one cell and at most its widest value whole, and
+--- lays its result out again. Returns the display column the cursor keeps its place in the
+--- cell at, the result's dash line and the column's { from, to } display columns; nil off a
+--- result laid out or when the column is already as wide or narrow
+function M.resize(buf, lnum, vcol, delta)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  local range = range_at(buf, lnum)
+  if not range then return nil end
+  -- The header's columns: the dash line has no values of its own
+  local cols = cells[buf][range.header].cols
+  local c = column_at(cols, vcol)
+  local limit = math.max(1, math.min(range.widths[c] + delta, range.wholes[c]))
+  if limit == range.widths[c] then return nil end
+  range.limits[c] = limit
+
+  local out, found, marks, frames = {}, {}, {}, {}
+  range.widths, range.wholes = render(range.columns, range.rows, out, found, marks, frames, range.max, range.limits)
+  local offset = range.header - 1
+  vim.api.nvim_buf_clear_namespace(buf, ns, offset, range.last)
+  write(buf, offset, range.last, out)
+  for l, entry in pairs(found) do
+    cells[buf][l + offset] = entry
+  end
+  draw(buf, out, frames, marks, offset)
+
+  local new = cells[buf][range.header].cols[c]
+  return math.min(new[1] + vcol - cols[c][1], new[2]), range.header + 1, new
 end
 
 --- The whole value at line lnum, display column vcol (0-based), of buf, its column's name, and
@@ -333,19 +404,15 @@ function M.value_at(buf, lnum, vcol)
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   local row = (cells[buf] or {})[lnum]
   if not row then return nil end
-  local c = 1
-  for n, col in ipairs(row.cols) do
-    if col[1] <= vcol then c = n end
-  end
+  local c = column_at(row.cols, vcol)
   return row.values[c], row.header[c], row.max
 end
 
 --- The header's line and the last row's of the result laid out that holds line lnum of buf;
 --- nil off one
 function M.result_at(buf, lnum)
-  for _, range in ipairs(results[buf] or {}) do
-    if range.header <= lnum and lnum <= range.last then return range.header, range.last end
-  end
+  local range = range_at(buf, lnum)
+  if range then return range.header, range.last end
 end
 
 return M
