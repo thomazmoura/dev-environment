@@ -209,7 +209,9 @@ end
 
 function M.setup()
   -- A server still checking the text when the buffer switched away from it
-  -- publishes afterwards: only an attached server's diagnostics are shown
+  -- publishes afterwards: only an attached server's diagnostics are shown. A
+  -- server's config can change them first with its diagnostics_filter
+  -- (plugins/lsp.lua: postgres_lsp's lint findings as info).
   for _, names in pairs(SERVERS) do
     for _, name in ipairs(names) do
       vim.lsp.config(name, {
@@ -218,6 +220,8 @@ function M.setup()
             local client = vim.lsp.get_client_by_id(ctx.client_id)
             local buf = vim.uri_to_bufnr(result.uri)
             if client and client.attached_buffers[buf] then
+              local filter = client.config.diagnostics_filter
+              if type(filter) == 'function' and result.diagnostics then filter(result.diagnostics) end
               vim.lsp.diagnostic.on_publish_diagnostics(err, result, ctx)
             end
           end,

@@ -6,7 +6,9 @@
 --     {
 --       "version": 1,
 --       "projects": {
---         "./RelentlessBadger": { "sql": { "dialect": "postgres" } },
+--         "default":            { "diagnostics": { "default": "warn" } },
+--         "./RelentlessBadger": { "sql": { "dialect": "postgres" },
+--                                 "diagnostics": { "postgres_lsp": "hint" } },
 --         "~/work/client-x":    { "sql": { "dialect": "sqlserver" } },
 --         "ApolloEnv":          { "sql": { "dialect": "postgres" } }
 --       }
@@ -20,17 +22,19 @@
 --                 paths. The files in it or under it; the deepest one holding a file wins.
 --   SessionName   anything else: this NeoVim's tmux session, by its name or prefix+$ label
 --                 (~/.cache/tmux/session-names, from Set-SessionLabel.sh).
--- A setting comes from the deepest Directory holding the file that has it, else from the
--- session's. Each tool reads its own section: today "sql" (config/sql_dialect.lua). The file
--- is read again when it changes, so an edit applies to the next buffer checked without
--- restarting NeoVim.
+--   default       the settings of the files no project sets them for.
+-- A section comes from the deepest Directory holding the file that has it, else from the
+-- session's, else from default. Each tool reads its own section: "sql"
+-- (config/sql_dialect.lua) and "diagnostics" (config/diagnostic_levels.lua, which layers a
+-- project's keys over default's: layers_for_buffer). The file is read again when it changes,
+-- so an edit applies to the next buffer checked without restarting NeoVim.
 local M = {}
 
 local VERSION = 1
 
--- The file as last read: its mtime, the Directory projects (real path → settings) and the
--- SessionName ones (name → settings)
-local cache = { mtime = nil, folders = {}, sessions = {} }
+-- The file as last read: its mtime, the Directory projects (real path → settings), the
+-- SessionName ones (name → settings) and default's settings
+local cache = { mtime = nil, folders = {}, sessions = {}, default = nil }
 
 -- How long the tmux session's names are kept, in ms: a rename or new label shows after that
 local SESSION_TTL = 10000
@@ -67,14 +71,14 @@ local function projects()
   local file = M.path()
   local stat = vim.uv.fs_stat(file)
   if not stat then
-    cache = { mtime = nil, folders = {}, sessions = {} }
+    cache = { mtime = nil, folders = {}, sessions = {}, default = nil }
     return cache
   end
   local mtime = stat.mtime.sec .. '.' .. stat.mtime.nsec
   if cache.mtime == mtime then return cache end
 
   -- Warned once per version of the file: a broken one is no settings
-  cache = { mtime = mtime, folders = {}, sessions = {} }
+  cache = { mtime = mtime, folders = {}, sessions = {}, default = nil }
   local ok, lines = pcall(vim.fn.readfile, file)
   local decoded_ok, data = pcall(vim.json.decode, ok and table.concat(lines, '\n') or '')
   if not decoded_ok or type(data) ~= 'table' then
@@ -91,7 +95,9 @@ local function projects()
   for key, settings in pairs(data.projects) do
     if type(key) == 'string' and vim.trim(key) ~= '' and type(settings) == 'table' then
       key = vim.trim(key)
-      if path_like(key) then
+      if key == 'default' then
+        cache.default = settings
+      elseif path_like(key) then
         cache.folders[resolve(key, root)] = settings
       elseif not key:find('@', 1, true) then
         cache.sessions[key] = settings
@@ -128,7 +134,7 @@ end
 
 --- The `section` settings of the deepest Directory project holding `path` (a file or folder)
 --- that has it, else of this NeoVim's tmux session's SessionName project, or nil
-function M.for_path(path, section)
+local function project_section(path, section)
   local listed = projects()
   path = vim.fs.normalize(path)
   -- A new file isn't there yet: its folder is, as a real path like the projects'
@@ -148,11 +154,43 @@ function M.for_path(path, section)
   end
 end
 
---- The `section` settings for the buffer's file, or for the working directory when it has none
-function M.for_buffer(buf, section)
+local function default_section(section)
+  local settings = projects().default
+  return settings and type(settings[section]) == 'table' and settings[section] or nil
+end
+
+--- The `section` settings for `path` (a file or folder): its project's, else default's, or nil
+function M.for_path(path, section)
+  return project_section(path, section) or default_section(section)
+end
+
+--- The path a buffer's settings are looked up for: its file, or the working directory when it
+--- has none
+local function buffer_path(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   if name == '' or name:match('^%a[%w+.-]*://') then name = vim.fn.getcwd() end
-  return M.for_path(name, section)
+  return name
+end
+
+--- The `section` settings for the buffer's file, or for the working directory when it has none
+function M.for_buffer(buf, section)
+  return M.for_path(buffer_path(buf), section)
+end
+
+--- The `section` settings for the buffer as layers, the most specific first: its project's,
+--- then default's (either left out when it hasn't the section)
+function M.layers_for_buffer(buf, section)
+  local layers = {}
+  local project = project_section(buffer_path(buf), section)
+  if project then table.insert(layers, project) end
+  local default = default_section(section)
+  if default then table.insert(layers, default) end
+  return layers
+end
+
+--- An id of the file as last read, which changes when it does (for callers' caches)
+function M.version()
+  return projects().mtime
 end
 
 return M

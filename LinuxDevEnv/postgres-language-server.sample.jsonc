@@ -9,6 +9,9 @@
     "enabled": true,
     "rules": {
       "recommended": true
+      // A rule turned off (groups: correctness, safety, destructive, style, nursery):
+      // "safety": { "lockTimeoutWarning": "off" }
+      // One statement only: a `-- pgls-ignore lint/safety/<rule>` comment above it.
     }
   },
 

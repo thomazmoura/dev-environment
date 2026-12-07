@@ -60,11 +60,17 @@ local function with_legacy_angular(major, start)
 end
 
 -- Diagnostics: one line per diagnostic under the code (virtual_lines) or all
--- of them at the end of the line (virtual_text), toggled with <Leader>l
+-- of them at the end of the line (virtual_text), toggled with <Leader>l. Only
+-- the levels the project's diagnostics settings show (config/diagnostic_levels.lua),
+-- or every one while <Leader>gH's vim.g.diagnostic_all is on; signs keep them all.
 local function diagnostic_config(lines)
+  local function shown(namespace, bufnr)
+    if vim.g.diagnostic_all then return {} end
+    return { severity = { min = require('config.diagnostic_levels').min_severity(namespace, bufnr) } }
+  end
   vim.diagnostic.config({
-    virtual_lines = lines,
-    virtual_text = not lines,
+    virtual_lines = lines and shown or false,
+    virtual_text = not lines and shown or false,
     signs = {
       text = {
         [vim.diagnostic.severity.ERROR] = '\u{ea87} ',
@@ -118,6 +124,10 @@ return {
       { '[D', function() vim.diagnostic.jump({ count = -1, float = true, severity = vim.diagnostic.severity.ERROR }) end, desc = 'Previous error' },
       { ']D', function() vim.diagnostic.jump({ count = 1, float = true, severity = vim.diagnostic.severity.ERROR }) end, desc = 'Next error' },
       { '<Leader>gh', vim.diagnostic.open_float, desc = 'Line diagnostics' },
+      { '<Leader>gH', function()
+        vim.g.diagnostic_all = not vim.g.diagnostic_all
+        diagnostic_config(vim.g.diagnostic_lines)
+      end, desc = 'Toggle hidden diagnostic levels' },
       { '<Leader>R', '<cmd>lsp restart<cr>', desc = 'Restart language servers' },
     },
     config = function()
@@ -274,9 +284,23 @@ return {
       -- these settings (it doesn't format without either). They are layered
       -- over the file, so a project's are left alone. Not --config-path: the
       -- server is a daemon shared by every NeoVim, started with the first one's.
+      -- Its lint findings (code lint/<rule>: the lock and rewrite advice of
+      -- migrations) come as info rather than warnings, so a project's
+      -- diagnostics.postgres_lsp level can hide them (config/diagnostic_levels.lua).
+      -- To drop a rule: "linter": { "rules": { "safety": { "<rule>": "off" } } } in
+      -- the project's postgres-language-server.jsonc, or a
+      -- `-- pgls-ignore lint/safety/<rule>` comment above one statement.
       vim.lsp.config('postgres_lsp', {
         cmd = { home .. '/.language-servers/postgres/postgres-language-server', 'lsp-proxy' },
         root_dir = sql_root,
+        -- Called by config/sql_dialect.lua's publishDiagnostics handler
+        diagnostics_filter = function(diagnostics)
+          for _, diagnostic in ipairs(diagnostics) do
+            if type(diagnostic.code) == 'string' and vim.startswith(diagnostic.code, 'lint/') then
+              diagnostic.severity = vim.lsp.protocol.DiagnosticSeverity.Information
+            end
+          end
+        end,
         on_init = function(client)
           no_completion(client)
           if vim.uv.fs_stat(client.root_dir .. '/postgres-language-server.jsonc') then return end
