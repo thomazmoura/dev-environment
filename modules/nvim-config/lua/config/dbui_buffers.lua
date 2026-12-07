@@ -17,7 +17,9 @@
 --
 -- An entry opened from the list (<CR>, or <Tab>'s preview, after/ftplugin/dbui.lua) last ran
 -- what its file holds. One entered without a connection of its own (from an earlier session,
--- or with :e) gets one, to the database its name starts with, once entered and before a run.
+-- or with :e) gets one, to the database its name starts with, once entered and before a run;
+-- so does a saved query, to the database its folder is named after (connectable() tells the
+-- files that do, for config/dbui_pickers.lua).
 -- autoload/dbui_buffers.vim changes dadbod-ui's list and connections in place, and points
 -- the result of a run at the file its buffer moved to, so R there runs that query.
 local M = {}
@@ -53,6 +55,52 @@ local function entry_tail(file)
       return file:sub(#prefix + 1)
     end
   end
+end
+
+--- dadbod-ui's location for saved queries, or nil without one, spelled both ways as tmp_dir's
+local function save_dir()
+  local location = vim.g.db_ui_save_location
+  if not location or location == '' then return end
+  local dir = (vim.fn.fnamemodify(location, ':p'):gsub('/$', ''))
+  return dir, vim.uv.fs_realpath(dir) or dir
+end
+
+--- The folder and name of a saved query, a file in a folder right in the save location (which
+--- dadbod-ui names after its database)
+local function saved_tail(file)
+  local dir, real = save_dir()
+  if not dir then return end
+  for _, prefix in ipairs({ dir .. '/', real .. '/' }) do
+    if file:sub(1, #prefix) == prefix then
+      local folder, name = file:sub(#prefix + 1):match('^([^/]+)/([^/]+)$')
+      if folder then return folder, name end
+    end
+  end
+end
+
+--- The key of the database a query file connects to (an entry's, by the name it starts with;
+--- a saved query's, by its folder), and the file as dadbod-ui spells it in its lists. nil when
+--- the file is neither, '' as the key when no database matches. nil too without the drawer
+local function database_of(file)
+  local name = entry_tail(file)
+  if name then
+    local ok, key = pcall(vim.fn['dbui_buffers#key_for'], name)
+    if ok then return key, tmp_dir() .. '/' .. name end
+    return
+  end
+  local folder, saved = saved_tail(file)
+  if folder then
+    local ok, key = pcall(vim.fn['dbui_buffers#key_named'], folder)
+    if ok then return key, save_dir() .. '/' .. folder .. '/' .. saved end
+  end
+end
+
+--- Whether a file opened outside the drawer gets a database connection: an entry whose name
+--- starts with a database's, or a saved query in a database's folder. Used by
+--- config/dbui_pickers.lua to mute the others in the DBUI tab's file pickers
+function M.connectable(file)
+  local key = database_of(file)
+  return key ~= nil and key ~= ''
 end
 
 --- The buffer of a file by its exact name (bufnr() would read it as a pattern)
@@ -183,22 +231,21 @@ local function has_connection(buf)
   return (type(db) == 'string' and db ~= '') or (type(db) == 'table' and not vim.tbl_isempty(db))
 end
 
---- An entry without a connection of its own (one from an earlier session, or opened with :e)
---- gets its database's: the one dadbod-ui assigned it, else the one its name starts with,
---- connected first when it isn't yet. The SQL language servers then connect to it too
+--- An entry or saved query without a connection of its own (one from an earlier session, or
+--- opened with :e or a picker) gets its database's: the one dadbod-ui assigned it, else the
+--- one its name starts with (an entry) or its folder names (a saved query), connected first
+--- when it isn't yet. The SQL language servers then connect to it too
 local function ensure_connection(buf)
-  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= '' then return end
-  local name = entry_tail(vim.api.nvim_buf_get_name(buf))
-  if not name or has_connection(buf) then return end
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= '' or has_connection(buf) then return end
   -- Without the drawer (DBUI not opened yet) there is no database to assign
-  local ok, key = pcall(vim.fn['dbui_buffers#key_for'], name)
-  if not ok then return end
+  local key, file = database_of(vim.api.nvim_buf_get_name(buf))
+  if not file then return end
   local assigned = vim.b[buf].dbui_db_key_name
   if type(assigned) == 'string' and assigned ~= '' then key = assigned end
   if key == '' then return end
   local connected = false
   vim.api.nvim_buf_call(buf, function()
-    connected = vim.fn['dbui_buffers#attach'](key, tmp_dir() .. '/' .. name) == 1
+    connected = vim.fn['dbui_buffers#attach'](key, file) == 1
   end)
   if connected then require('config.sql_dialect').refresh(buf) end
 end
@@ -317,7 +364,7 @@ function M.setup()
   vim.api.nvim_create_autocmd('BufEnter', {
     group = group,
     callback = function(args)
-      if not entry_tail(args.match) then return end
+      if not entry_tail(args.match) and not saved_tail(args.match) then return end
       -- Scheduled: dadbod-ui sets up a buffer it opens (b:db) after :edit, which enters it
       vim.schedule(function() ensure_connection(args.buf) end)
     end,

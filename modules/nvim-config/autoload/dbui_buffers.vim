@@ -111,10 +111,25 @@ function! dbui_buffers#key_for(name) abort
   return key
 endfunction
 
-" The current buffer, an entry opened without a connection, set up as dadbod-ui sets up the
+" The key of the database named name, as dadbod-ui names a database's folder of saved
+" queries. '' without the drawer or that database
+function! dbui_buffers#key_named(name) abort
+  let drawer = s:drawer()
+  if empty(drawer)
+    return ''
+  endif
+  for db in values(drawer.dbui.dbs)
+    if db.name ==# a:name
+      return db.key_name
+    endif
+  endfor
+  return ''
+endfunction
+
+" The current buffer, an entry or saved query opened without a connection, set up as dadbod-ui sets up the
 " query buffers it opens: b:db (connecting the database first, when it isn't yet),
-" b:dbui_db_key_name, the filetype and <Plug>(DBUI_ExecuteQuery). file is the entry as
-" dadbod-ui spells it in its list. Whether it got a connection
+" b:dbui_db_key_name, the filetype and <Plug>(DBUI_ExecuteQuery). file is the file as
+" dadbod-ui spells it in its lists. Whether it got a connection
 function! dbui_buffers#attach(key, file) abort
   let drawer = s:drawer()
   if empty(drawer) || !has_key(drawer.dbui.dbs, a:key)
