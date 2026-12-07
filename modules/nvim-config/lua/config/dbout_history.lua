@@ -3,9 +3,9 @@
 -- the replaced buffer (bufhidden=delete) but not its file: this keeps, per query buffer, the
 -- results it ran, newest last.
 --
--- Entering a query buffer shows its result in the preview window (the newest, or the one
--- picked), or closes the window when it ran none yet; after a :pclose (or gq) it stays closed
--- until the next run. <Leader>d? in a query buffer (plugins/database.lua) or in its results
+-- Entering a query buffer shows its result in the preview window, below, where dadbod puts a
+-- new one (the newest, or the one picked), or closes the window when it ran none yet; after a
+-- :pclose (or gq) it stays closed until the next run. <Leader>d? in a query buffer (plugins/database.lua) or in its results
 -- (after/ftplugin/dbout.lua) picks one of its results, newest first, in telescope.
 --
 -- A result shown again is read from its file, so dadbod's per-file BufReadPost sets its b:db
@@ -85,7 +85,8 @@ local function show(file)
     end
   end
   if file and vim.fn.filereadable(file) == 1 then
-    vim.cmd('silent pedit ' .. vim.fn.fnameescape(file))
+    -- botright, as dadbod opens a new result: below the query, not above the current window
+    vim.cmd('silent botright pedit ' .. vim.fn.fnameescape(file))
     local new = preview_win()
     if new then vim.w[new].dbout_owner = owner[file] end
   elseif win then

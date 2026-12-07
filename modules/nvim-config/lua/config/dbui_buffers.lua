@@ -16,8 +16,10 @@
 --   entry rather than lost; an empty one is just deleted.
 --
 -- An entry opened from the list (<CR>, or <Tab>'s preview, after/ftplugin/dbui.lua) last ran
--- what its file holds. autoload/dbui_buffers.vim changes dadbod-ui's list in place, and
--- points the result of a run at the file its buffer moved to, so R there runs that query.
+-- what its file holds. One entered without a connection of its own (from an earlier session,
+-- or with :e) gets one, to the database its name starts with, once entered and before a run.
+-- autoload/dbui_buffers.vim changes dadbod-ui's list and connections in place, and points
+-- the result of a run at the file its buffer moved to, so R there runs that query.
 local M = {}
 
 -- Draft buffers (never run)
@@ -173,11 +175,38 @@ local function settle_draft(buf, listing)
   os.remove(draft)
 end
 
+--- Whether the buffer has a dadbod connection of its own
+local function has_connection(buf)
+  local db = vim.b[buf].db
+  return (type(db) == 'string' and db ~= '') or (type(db) == 'table' and not vim.tbl_isempty(db))
+end
+
+--- An entry without a connection of its own (one from an earlier session, or opened with :e)
+--- gets its database's: the one dadbod-ui assigned it, else the one its name starts with,
+--- connected first when it isn't yet. The SQL language servers then connect to it too
+local function ensure_connection(buf)
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= '' then return end
+  local name = entry_tail(vim.api.nvim_buf_get_name(buf))
+  if not name or has_connection(buf) then return end
+  -- Without the drawer (DBUI not opened yet) there is no database to assign
+  local ok, key = pcall(vim.fn['dbui_buffers#key_for'], name)
+  if not ok then return end
+  local assigned = vim.b[buf].dbui_db_key_name
+  if type(assigned) == 'string' and assigned ~= '' then key = assigned end
+  if key == '' then return end
+  local connected = false
+  vim.api.nvim_buf_call(buf, function()
+    connected = vim.fn['dbui_buffers#attach'](key, tmp_dir() .. '/' .. name) == 1
+  end)
+  if connected then require('config.sql_dialect').refresh(buf) end
+end
+
 --- Before a run in buf: notes the query, when it differs from the one it last ran, for an
 --- entry once it runs without errors (finished)
 function M.before_run(buf)
   buf = buf or vim.api.nvim_get_current_buf()
   pending[buf] = nil
+  ensure_connection(buf)
   local _, real = tmp_dir()
   local key = vim.b[buf].dbui_db_key_name
   if not real or not key or key == '' then return end
@@ -281,6 +310,14 @@ function M.setup()
         -- Scheduled: dadbod-ui sets the buffer up (b:dbui_db_key_name, the list) after :edit
         vim.schedule(function() make_draft(args.buf, args.match) end)
       end
+    end,
+  })
+  vim.api.nvim_create_autocmd('BufEnter', {
+    group = group,
+    callback = function(args)
+      if not entry_tail(args.match) then return end
+      -- Scheduled: dadbod-ui sets up a buffer it opens (b:db) after :edit, which enters it
+      vim.schedule(function() ensure_connection(args.buf) end)
     end,
   })
   vim.api.nvim_create_autocmd('BufReadPost', {

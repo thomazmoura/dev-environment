@@ -1,4 +1,5 @@
-" dadbod-ui's Buffers list, and dadbod's query of a result, for lua/config/dbui_buffers.lua.
+" dadbod-ui's Buffers list, its databases' connections, and dadbod's query of a result, for
+" lua/config/dbui_buffers.lua.
 " Both live in Vimscript dictionaries, which a call from Lua would only get a copy of, so they
 " are changed from here.
 
@@ -48,6 +49,42 @@ function! dbui_buffers#preview() abort
   let win = win_getid()
   call drawer.get_query().open(item, 'edit')
   call win_gotoid(win)
+endfunction
+
+" The key of the database an entry's file name starts with, as dadbod-ui names its query
+" buffers: the database's name, or its slug (a name with spaces or accents), then a dash. The
+" longest name wins. '' without the drawer or a database
+function! dbui_buffers#key_for(name) abort
+  let drawer = s:drawer()
+  if empty(drawer)
+    return ''
+  endif
+  let [key, length] = ['', 0]
+  for db in values(drawer.dbui.dbs)
+    for prefix in uniq([db.name, db_ui#utils#slug(db.name)])
+      if len(prefix) > length && stridx(a:name, prefix . '-') == 0
+        let [key, length] = [db.key_name, len(prefix)]
+      endif
+    endfor
+  endfor
+  return key
+endfunction
+
+" The current buffer, an entry opened without a connection, set up as dadbod-ui sets up the
+" query buffers it opens: b:db (connecting the database first, when it isn't yet),
+" b:dbui_db_key_name, the filetype and <Plug>(DBUI_ExecuteQuery). file is the entry as
+" dadbod-ui spells it in its list. Whether it got a connection
+function! dbui_buffers#attach(key, file) abort
+  let drawer = s:drawer()
+  if empty(drawer) || !has_key(drawer.dbui.dbs, a:key)
+    return 0
+  endif
+  let db = drawer.dbui.connect(drawer.dbui.dbs[a:key])
+  if empty(db.conn)
+    return 0
+  endif
+  call drawer.get_query().setup_buffer(db, { 'existing_buffer': 1 }, a:file, 0)
+  return 1
 endfunction
 
 " A run's result whose query buffer moved from file to another (lua/config/dbui_buffers.lua):
