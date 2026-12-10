@@ -25,13 +25,15 @@
 #          -p lands on that pane. With neither a session nor a pane it goes to
 #          its group's current session, on whichever machine that is. Ends
 #          when the tmux it shows is detached from (prefix+d) or ends, as
-#          `tmux attach` does.
+#          `tmux attach` does. With no tmux running here it starts one (see
+#          start_here below).
 #        Connect-Tmux.sh --remote <id> [<session> [<pane> [<group>]]]
 #          The far end of the loop's ssh: attaches here, on behalf of the loop
-#          with that id. Exits 3 when this tmux has no sessions at all -- the
-#          group's current session can name a machine whose server has since
-#          been killed -- and the loop goes back to its own tmux instead, as
-#          it does when the connection is lost.
+#          with that id. With no tmux running here it starts one (start_here),
+#          and exits 3 when that is declined -- the group's current session
+#          can name a machine whose server has since been killed -- so the
+#          loop goes back to its own tmux instead, as it does when the
+#          connection is lost.
 #        Connect-Tmux.sh --handoff <identity> <session> [<pane>]
 #          Run in the client's place by `tmux detach-client -E`: leaves the
 #          handoff for the loop this client belongs to. A client that no loop
@@ -161,6 +163,31 @@ attach_here() {
   fi
 }
 
+# start_here <id> <group>
+# Nothing is running here: open something, as vtmux does. On a machine with
+# the dev-environment that is prefix+/'s project picker, run detached at this
+# terminal's size (New-CodeSession.sh -d) -- a folder here is attached to, a
+# linked machine's folder (opened over there) is left in $started as a
+# handoff, three lines like take's. Elsewhere (the phone) a plain session.
+# Returns 3 when the picker is left, or when there is no tmux to start.
+started=""
+start_here() {
+  local id=$1 group=$2 picker="$HOME/.modules/tmux/scripts/New-CodeSession.sh" picked
+  local lines=()
+  started=""
+  if [ -x "$picker" ]; then
+    picked="$("$picker" -d -x "$(tput cols 2>/dev/null || echo 80)" -y "$(tput lines 2>/dev/null || echo 24)")"
+    mapfile -t lines < <(printf '%s\n' "$picked" | grep -v '^$')
+    case ${#lines[@]} in
+      0) return 3 ;;
+      1) attach_here "$id" "${lines[0]}" "" "$group"; return ;;
+      *) started="$(printf '%s\n%s\n' "${lines[-2]}" "${lines[-1]}")"; return 0 ;;
+    esac
+  fi
+  command -v tmux >/dev/null 2>&1 || { printf 'No tmux here.\n' >&2; return 3; }
+  TMUX_LINK_CLIENT="$id" TMUX_LINK_GROUP="$group" tmux new-session
+}
+
 take() {
   local file="$handoffs/$1"
   [ -f "$file" ] || return 0
@@ -186,9 +213,17 @@ case "${1:-}" in
         fi
       fi
     fi
-    # Nothing to attach to: tmux would only say "no sessions". The loop tells
-    # this apart from an ended session by the status.
-    tmux has-session 2>/dev/null || exit 3
+    if ! tmux has-session 2>/dev/null; then
+      # Nothing to attach to: start something. Declined, the loop tells this
+      # apart from an ended session by the status.
+      start_here "$id" "$group"
+      status=$?
+      if [ -n "$started" ]; then
+        mkdir -p "$handoffs"
+        printf '%s\n\n' "$started" >"$handoffs/$id"
+      fi
+      exit "$status"
+    fi
     attach_here "$id" "$session" "$pane" "$group"
     exit $?
     ;;
@@ -265,12 +300,18 @@ while :; do
   fi
   resolve=""
   if [ -z "$target" ] || [ "$target" = "$me" ]; then
-    if ! has_tmux; then
-      printf 'No tmux sessions here.\n' >&2
-      exit 1
+    if has_tmux; then
+      attach_here "$id" "$session" "$pane" "$group"
+      next="$(take "$id")"
+    else
+      # Nothing running here: start something. A linked machine's folder
+      # picked for it is where the loop goes next.
+      start_here "$id" "$group"
+      status=$?
+      [ "$status" -ne 3 ] || exit 0
+      next="${started:+$started$'\n'}"
+      [ -n "$next" ] || next="$(take "$id")"
     fi
-    attach_here "$id" "$session" "$pane" "$group"
-    next="$(take "$id")"
   else
     host="$(address "$target")"
     # This loop should run on the device being typed on. One started in an ssh
