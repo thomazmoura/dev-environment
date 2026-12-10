@@ -28,4 +28,5 @@ else
   require('config.ssh_title')
   require('config.pane_background')
   require('config.pane_crosshair')
+  require('config.discursiva')
 end
