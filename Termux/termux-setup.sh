@@ -45,6 +45,13 @@ set -euo pipefail
 # ~/.bashrc only points SSH_AUTH_SOCK at it, for ssh-add. The termux-services
 # ssh-agent service, an agent that outlives the sessions, is left disabled.
 #
+# The extra keys row above the keyboard (~/.termux/termux.properties): two rows
+# with tmux's prefix (C-Space, modules/tmux/common.conf) as one key, and S-Space,
+# which no soft keyboard sends: Termux types a shifted space as a plain one, so
+# the key types the CSI u sequence for it (ESC [32;2u), which tmux reads as
+# S-Space (extended-keys, common.conf) -- prefix+S-Space is the picker in place.
+# Swipe up on a key for the second character it shows.
+#
 # Usage: termux-setup.sh [host...]
 #   The hosts are the ones you ssh into, as you type them (aliases from
 #   ~/.ssh/config or names). Without any, every host gets the flag and the
@@ -64,7 +71,10 @@ set -euo pipefail
 #   - installs termux-ssh-agent and tmux-link from this checkout;
 #   - checks with `ssh -G` that each host really ends up with them;
 #   - creates the aliases file, and keeps a marked block at the end of
-#     ~/.bashrc that sets SSH_AUTH_SOCK.
+#     ~/.bashrc that sets SSH_AUTH_SOCK;
+#   - keeps a marked block at the end of ~/.termux/termux.properties with the
+#     extra keys (last, as Termux takes the last extra-keys it reads), and
+#     reloads Termux's settings.
 
 FLAG="LC_TERMINAL=Termux"
 BEGIN_MARK="# >>> dev-environment: Termux pane backgrounds >>>"
@@ -367,6 +377,39 @@ if [ -S "$old_socket" ]; then
 fi
 # Left by the termux-ssh-agent before this one, which kept a process per session
 rm -f "$HOME/.ssh/agent/lock" "$HOME/.ssh/agent"/holding.*
+
+# The extra keys row. Termux reads the file as Java properties (a trailing \
+# goes on to the next line, \u001b is ESC) holding JSON-like lists: a key is a
+# special key's name, a macro of names and characters separated by spaces, or
+# text typed as is -- S-Space's escape sequence is text.
+KEYS_BEGIN_MARK="# >>> dev-environment: Termux extra keys >>>"
+KEYS_END_MARK="# <<< dev-environment: Termux extra keys <<<"
+PROPERTIES="$HOME/.termux/termux.properties"
+mkdir -p "$(dirname "$PROPERTIES")"
+touch "$PROPERTIES"
+without_blocks "$PROPERTIES" "$KEYS_BEGIN_MARK"
+if grep -q '^[[:space:]]*extra-keys[[:space:]]*[=:]' "$tmp"; then
+  echo "Note: $PROPERTIES sets extra-keys outside our block; ours comes last and wins." >&2
+fi
+{
+  if [ -s "$tmp" ]; then echo; fi
+  echo "$KEYS_BEGIN_MARK"
+  echo "# tmux's prefix and S-Space as keys: see Termux/termux-setup.sh in the"
+  echo "# dev-environment repo. Swipe up on a key for its second character."
+  cat <<'KEYS'
+extra-keys = [ \
+  ['ESC', {macro: 'CTRL SPACE', display: 'C-␣'}, {key: '\u001b[32;2u', display: 'S-␣'}, {key: '/', popup: 'BACKSLASH'}, {key: '-', popup: '_'}, 'HOME', 'UP', 'END', 'PGUP'], \
+  ['TAB', 'CTRL', 'ALT', 'SHIFT', {key: '~', popup: '`'}, 'LEFT', 'DOWN', 'RIGHT', 'PGDN'] \
+]
+KEYS
+  echo "$KEYS_END_MARK"
+} >> "$tmp"
+cat "$tmp" > "$PROPERTIES"
+rm -f "$tmp"
+echo "Updated $PROPERTIES."
+if command -v termux-reload-settings >/dev/null 2>&1; then
+  termux-reload-settings || echo "Warning: termux-reload-settings failed; restart Termux to see the new keys." >&2
+fi
 
 aliases="${XDG_CONFIG_HOME:-$HOME/.config}/tmux-link/aliases"
 if [ ! -f "$aliases" ]; then
