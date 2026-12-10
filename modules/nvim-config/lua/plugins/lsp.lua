@@ -550,6 +550,10 @@ return {
           name = 'jdtls',
           cmd = {
             servers .. '/jdtls/bin/jdtls',
+            -- jdtls filters completion on the server, where it turns JDT's substring
+            -- matching off unless this is set: without it only prefix and camelCase
+            -- matches reach blink's fuzzy ranking (and the unlimited completion.maxResults below)
+            '--jvm-arg=-Djdt.codeCompleteSubstringMatch=true',
             -- jdtls's own index of the project, one per root, outside it
             '-data', vim.fn.stdpath('cache') .. '/jdtls/' .. vim.fn.sha256(root):sub(1, 16),
           },
@@ -579,6 +583,11 @@ return {
               implementationsCodeLens = { enabled = true },
               inlayHints = { parameterNames = { enabled = 'literals' } },
               signatureHelp = { enabled = true },
+              -- Unlimited (50 by default): the list after the first letter is then
+              -- complete, so blink filters it fuzzily as you type, like Roslyn's,
+              -- instead of asking jdtls again with each letter. ~13k items for one
+              -- letter against the JDK alone, in ~200ms
+              completion = { maxResults = 0 },
               contentProvider = { preferred = 'fernflower' },
               sources = { organizeImports = { starThreshold = 99, staticStarThreshold = 99 } },
             },
