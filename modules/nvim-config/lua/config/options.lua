@@ -6,6 +6,7 @@ opt.number = true
 opt.relativenumber = true
 opt.colorcolumn = '120'
 opt.signcolumn = 'yes:1'
+opt.cursorline = true
 -- The default fold, sign and number columns, plus a muted arrow (LineNrWrap,
 -- plugins/colorscheme.lua) on the wrapped rows of a line; windows without
 -- numbers keep just their fold and sign columns
