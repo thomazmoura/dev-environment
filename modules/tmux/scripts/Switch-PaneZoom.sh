@@ -9,7 +9,8 @@
 #        Switch-PaneZoom.sh --restore <pane>
 #          Undoes the partial zoom of <pane>'s window, if it has one. Run by
 #          prefix+X, Set-NeovimLayout.sh and C-j/C-k/C-l before they touch
-#          the window.
+#          the window -- for a NeoVim pane, by NeoVim itself, once the move
+#          leaves it (modules/nvim-config/lua/plugins/tmux.lua).
 #        Switch-PaneZoom.sh --sweep
 #          Run by the hooks in common.conf (and by Restore-PickerPane.sh):
 #          - a zoomed window whose zoomed pane has closed, or that got a pane
