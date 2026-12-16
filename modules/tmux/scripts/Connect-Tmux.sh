@@ -26,12 +26,17 @@
 #          its group's current session, on whichever machine that is. Ends
 #          when the tmux it shows is detached from (prefix+d) or ends, as
 #          `tmux attach` does.
-#        Connect-Tmux.sh --remote <id> [<session> [<pane> [<group>]]]
+#        Connect-Tmux.sh --remote <id> [<session> [<pane> [<group> [nostart]]]]
 #          The far end of the loop's ssh: attaches here, on behalf of the loop
-#          with that id. Exits 3 when this tmux has no sessions at all -- the
-#          group's current session can name a machine whose server has since
-#          been killed -- and the loop goes back to its own tmux instead, as
-#          it does when the connection is lost.
+#          with that id. When this tmux has no sessions at all it starts it as
+#          vtmux does (the home session and prefix+/'s project picker, in the
+#          loop's terminal) and attaches to what was picked: a device that is
+#          only a terminal (tmux-link on Termux) reaches a machine nobody has
+#          opened tmux on yet. With nostart it exits 3 instead, and the loop
+#          goes back to its own tmux, as it does when the connection is lost:
+#          the loop asks for that when the machine came from its group's
+#          current session, which can name a machine whose server has since
+#          been killed, and it has a tmux of its own to go back to.
 #        Connect-Tmux.sh --handoff <identity> <session> [<pane>]
 #          Run in the client's place by `tmux detach-client -E`: leaves the
 #          handoff for the loop this client belongs to. A client that no loop
@@ -170,7 +175,7 @@ take() {
 
 case "${1:-}" in
   --remote)
-    id="${2:?id}" session="${3:-}" pane="${4:-}" group="${5:-}"
+    id="${2:?id}" session="${3:-}" pane="${4:-}" group="${5:-}" start="${6:-}"
     # A loop older than groups sends none: this machine's own.
     [ -n "$group" ] || group="$(default_group)"
     if [ -z "$session$pane" ]; then
@@ -186,9 +191,35 @@ case "${1:-}" in
         fi
       fi
     fi
-    # Nothing to attach to: tmux would only say "no sessions". The loop tells
-    # this apart from an ended session by the status.
-    tmux has-session 2>/dev/null || exit 3
+    if ! tmux has-session 2>/dev/null; then
+      # Nothing to attach to, and tmux would only say "no sessions". With
+      # nostart the loop tells this apart from an ended session by the status.
+      [ "$start" != nostart ] || exit 3
+      # Otherwise tmux starts here as vtmux starts it (DevHelpers.psm1), in
+      # this terminal, but leaves the attaching to attach_here: a client the
+      # loop knows by its id. It answers with a line, the linked machine's
+      # identity (empty for this one), a tab and the session.
+      if command -v pwsh >/dev/null 2>&1; then
+        where="$(pwsh -NoLogo -Command 'Import-Module "$HOME/.modules/powershell/Modules/DevHelpers"; New-VerticalTmuxSession -NoAttach' |
+          tail -n 1)"
+        # Split by hand: read would take a leading tab, an empty identity, as
+        # whitespace to skip.
+        target="" picked=""
+        if [[ "$where" == *$'\t'* ]]; then
+          target="${where%%$'\t'*}" picked="${where#*$'\t'}"
+        fi
+        if [ -n "$target" ] && [ "$target" != "$(identity)" ]; then
+          # A linked machine's folder, opened over there: the loop goes on to
+          # it, as for the group's current session above.
+          mkdir -p "$handoffs"
+          printf '%s\n%s\n%s\n' "$target" "$picked" "" >"$handoffs/$id"
+          exit 0
+        fi
+        [ -z "$picked" ] || { session="$picked" pane=""; }
+      fi
+      # The picker left with no home session, or no pwsh: a plain session.
+      tmux has-session 2>/dev/null || tmux new-session -d || exit 3
+    fi
     attach_here "$id" "$session" "$pane" "$group"
     exit $?
     ;;
@@ -256,12 +287,17 @@ has_tmux() { command -v tmux >/dev/null 2>&1 && tmux has-session 2>/dev/null; }
 # lost connection the group's session may be the one that cannot be reached.
 resolve="yes"
 while :; do
-  next=""
+  next="" start=""
   if [ -n "$resolve" ] && [ -z "$session$pane" ] && { [ -z "$target" ] || [ "$target" = "$me" ]; }; then
     # Nowhere asked for: the group's current session, which may be on a
     # linked machine. With -t that machine is asked instead (--remote).
     where="$(group_current "$group")"
-    [ -z "$where" ] || { IFS= read -r target; IFS= read -r session; } <<<"$where"
+    if [ -n "$where" ]; then
+      { IFS= read -r target; IFS= read -r session; } <<<"$where"
+      # That machine's server may have been killed since: rather than start
+      # one over there, come back to the tmux here (--remote's nostart).
+      ! has_tmux || start="nostart"
+    fi
   fi
   resolve=""
   if [ -z "$target" ] || [ "$target" = "$me" ]; then
@@ -303,7 +339,7 @@ while :; do
     # LogLevel=ERROR: without it every way out of that tmux ends in ssh's
     # "Shared connection to <host> closed.", which says nothing.
     ssh -t "${ssh_opts[@]}" -o LogLevel=ERROR "$host" \
-      "$remote_self --remote $(sq "$id") $(sq "$session") $(sq "$pane") $(sq "$group")"
+      "$remote_self --remote $(sq "$id") $(sq "$session") $(sq "$pane") $(sq "$group") $start"
     status=$?
     [ -z "$relay_pid" ] || kill "$relay_pid" 2>/dev/null
     # ControlMaster=no, ahead of the options it overrides: this rides the

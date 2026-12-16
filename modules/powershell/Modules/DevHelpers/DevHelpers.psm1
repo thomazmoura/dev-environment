@@ -1228,10 +1228,21 @@ function New-VerticalTmuxSession {
       start plain pwsh instead. Off by default: exiting is the wrong answer
       when vtmux is typed at an interactive prompt, since it would take the
       session down with it.
-  #>
-  param([Switch]$ExitOnCancel)
 
-  if(tmux ls 2> $null) {
+    .PARAMETER NoAttach
+      Open the sessions but do not attach: print where to attach instead, as
+      one line, the linked machine's identity (empty when it is this machine),
+      a tab and the session's name -- empty when the picker was left and there
+      is no home session. Leaving the picker still opens the home session.
+
+      For Connect-Tmux.sh --remote, when a loop on another device (tmux-link on
+      Termux) reaches this machine with no tmux running: the tmux is started
+      here, in that device's terminal, and attached to by the loop's own
+      client. Anything else printed goes to the host, not to that line.
+  #>
+  param([Switch]$ExitOnCancel, [Switch]$NoAttach)
+
+  if(-not $NoAttach -and (tmux ls 2> $null)) {
     Get-TmuxSession
     return
   }
@@ -1240,12 +1251,12 @@ function New-VerticalTmuxSession {
 	# The session's name last, after the identity of the linked machine it is
 	# on when it is not here. Nothing when the picker is left.
 	$picked = @(& "$HOME/.modules/tmux/scripts/New-CodeSession.sh" -d -x $size.Width -y $size.Height | Where-Object { $_ })
-	if(-not $picked) {
+	if(-not $picked -and -not $NoAttach) {
 		Write-Information "Cancelled by user"
 		if($ExitOnCancel) { exit 130 }
 		return
 	}
-	$session = $picked[-1]
+	$session = if($picked) { $picked[-1] } else { $null }
 	$target = if($picked.Count -ge 2) { $picked[-2] } else { $null }
 
 	$homeFile = "$(if($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } else { "$HOME/.cache" })/tmux/home-session"
@@ -1255,7 +1266,7 @@ function New-VerticalTmuxSession {
 		$homeSsh = if([IO.File]::Exists("$homeFile-ssh")) { [IO.File]::ReadAllText("$homeFile-ssh").TrimEnd("`r", "`n").Split("`t") } else { @() }
 		if($homeSession -and $homeSsh.Count -ge 3 -and $homeSsh[0] -and $homeSsh[1]) {
 			$sshTarget, $sshDir, $sshName = $homeSsh[0..2]
-			& "$HOME/.modules/tmux/scripts/New-SshSession.sh" -t $sshTarget -d $sshDir -n $sshName
+			& "$HOME/.modules/tmux/scripts/New-SshSession.sh" -t $sshTarget -d $sshDir -n $sshName | Out-Host
 			# The user@ in front of the name comes and goes with the other
 			# users' sessions on that host, so the session may have opened
 			# under another name than the mark's: the mark follows it.
@@ -1265,14 +1276,22 @@ function New-VerticalTmuxSession {
 					ForEach-Object { $_.Split("`t")[0] } | Select-Object -First 1
 				# Set-HomeSession.sh toggles, but tmux holds the old name (the
 				# config's -r put it back), so this sets the mark on the new one.
-				if($opened) { & "$HOME/.modules/tmux/scripts/Set-HomeSession.sh" $opened }
+				if($opened) { & "$HOME/.modules/tmux/scripts/Set-HomeSession.sh" $opened | Out-Host; $homeSession = $opened }
 			}
 		} elseif($homeSession -and ($target -or $homeSession -ne $session) -and [IO.Directory]::Exists($homePath)) {
-			tmux new-session -d -s $homeSession -c $homePath -x $size.Width -y $size.Height
+			tmux new-session -d -s $homeSession -c $homePath -x $size.Width -y $size.Height | Out-Host
 			if($LASTEXITCODE -eq 0) {
-				& "$HOME/.modules/tmux/scripts/Set-NeovimLayout.sh" -H -n "${homeSession}:"
+				& "$HOME/.modules/tmux/scripts/Set-NeovimLayout.sh" -H -n "${homeSession}:" | Out-Host
 			}
 		}
+		# The picker was left: the home session is where to go, if it opened.
+		if(-not $session -and $homeSession -and (tmux list-sessions -F '#{session_name}' 2> $null | Where-Object { $_ -eq $homeSession })) {
+			$session = $homeSession
+		}
+	}
+	if($NoAttach) {
+		"$target`t$session"
+		return
 	}
 	Connect-Tmux $session -Target $target
 }
