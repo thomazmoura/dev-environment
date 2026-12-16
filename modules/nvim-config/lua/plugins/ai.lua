@@ -5,6 +5,8 @@ return {
     event = 'InsertEnter',
     opts = {
       copilot_node_command = vim.env.HOME .. '/.nvs/copilot-node',
+      -- Treino de discursiva (config/discursiva.lua): a resposta é sem ajuda
+      filetypes = { discursiva = false, discursiva_rascunho = false },
       suggestion = {
         enabled = true,
         auto_trigger = true,
