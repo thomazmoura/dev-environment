@@ -20,7 +20,7 @@ The host's `~/.tmux.conf` is a local file that sources `~/.modules/wsl2/tmux.con
 
 ## Key tables
 
-- **Prefix is `C-Space`.** The prefix table is emptied and holds only the custom bindings.
+- **Prefix is `C-Space`**, with `C-M-Space` as a second prefix (`prefix2`) that leads to the same table. The prefix table is emptied and holds only the custom bindings.
 - **tmux defaults live behind `prefix,C-b`** (the `native` table). `Set-NativeKeyTable.sh` copies them from a config-less tmux at load. Overriding a default there goes in `native-overrides.conf`, since a binding in common.conf would be overwritten.
 - **`prefix,t`** opens the `custom-t-menu` table: agents, worktrees, scripts, pane jump.
 - **`-` before the last key opens the pane below instead of on the right:** `custom-below-menu` and `custom-t-below-menu`. When you add a binding that opens a pane, also add its `-` variant (`New-ToolPane.sh -v`).
