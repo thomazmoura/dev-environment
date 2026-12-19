@@ -3,7 +3,9 @@
 -- every copy and paste (config/front_client.lua), since those take turns in
 -- front of the same tmux while NeoVim runs.
 --
---   local   Wayland's clipboard (wl-copy/wl-paste); with no display, OSC 52
+--   local   Wayland's clipboard (wl-copy/wl-paste) on the display of the
+--           terminal in front (front_client.wayland_display: a tmux server
+--           started over ssh gives the panes none); with no display, OSC 52
 --           and the last copy back.
 --   remote  OSC 52 both ways, through tmux. Copy: tmux hands the escape to
 --           every terminal showing the window (set-clipboard on,
@@ -55,23 +57,23 @@ local function to_register(text)
   return { lines, 'v' }
 end
 
--- This machine's display, Wayland's as NeoVim would detect it by itself
-local wayland = vim.env.WAYLAND_DISPLAY and vim.fn.executable('wl-copy') == 1 and vim.fn.executable('wl-paste') == 1
-
 local function wl_args(command, register, ...)
   local list = { command, ... }
   if register == '*' then table.insert(list, 2, '--primary') end
   return list
 end
 
-local function wl_copy(register, lines)
+-- display: this machine's Wayland display, front_client.wayland_display()'s,
+-- given to wl-clipboard since the pane may have none of its own
+local function wl_copy(display, register, lines)
   -- --foreground: it serves the copy until the next one takes over
   vim.system(wl_args('wl-copy', register, '--foreground', '--type', 'text/plain'),
-    { stdin = to_text(lines), stdout = false, stderr = false, detach = true })
+    { stdin = to_text(lines), stdout = false, stderr = false, detach = true, env = { WAYLAND_DISPLAY = display } })
 end
 
-local function wl_paste(register)
-  local result = vim.system(wl_args('wl-paste', register, '--no-newline'), { text = true }):wait(2000)
+local function wl_paste(display, register)
+  local result = vim.system(wl_args('wl-paste', register, '--no-newline'),
+    { text = true, env = { WAYLAND_DISPLAY = display } }):wait(2000)
   if result.code ~= 0 then return nil end
   return to_register(result.stdout or '')
 end
@@ -114,11 +116,12 @@ local function copy(register)
   return function(lines, regtype)
     last[register] = { lines, regtype }
     local front = front_client.get()
-    if wayland then wl_copy(register, lines) end
+    local display = front_client.wayland_display(front)
+    if display then wl_copy(display, register, lines) end
     if front.kind == 'termux' then termux.copy(to_text(lines)) end
     -- Locally the display has it already; elsewhere (and with no display)
     -- it's the way to the terminal
-    if front.kind ~= 'local' or not wayland then osc52.copy(register)(lines, regtype) end
+    if front.kind ~= 'local' or not display then osc52.copy(register)(lines, regtype) end
   end
 end
 
@@ -139,8 +142,9 @@ local function paste(register)
       if text then return to_register(text) end
       return fallback(register, "The terminal didn't answer for its clipboard")
     end
-    if wayland then
-      return wl_paste(register) or fallback(register)
+    local display = front_client.wayland_display(front)
+    if display then
+      return wl_paste(display, register) or fallback(register, "Could not read this machine's clipboard")
     end
     return fallback(register)
   end

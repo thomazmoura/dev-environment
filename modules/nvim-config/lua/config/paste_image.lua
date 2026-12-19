@@ -90,7 +90,11 @@ local function clipboard_image()
   -- a linked machine in front of its tmux, that one's is read; with the PC
   -- over a plain ssh or the phone, it pastes text from theirs
   -- (config/clipboard.lua)
-  local front = not vim.env.WSLENV and require('config.front_client').get() or { kind = 'local' }
+  local front_client = require('config.front_client')
+  local front = not vim.env.WSLENV and front_client.get() or { kind = 'local' }
+  -- The front client's display, given to wl-paste: a tmux server started
+  -- over ssh leaves the pane without one (config/front_client.lua)
+  local display = front.kind == 'local' and front_client.wayland_display(front)
   if front.peer then
     -- Under sh, as the login shell may be anything; an ssh login, and a tmux
     -- server started over ssh, lack the desktop's variables wl-paste needs.
@@ -111,9 +115,9 @@ local function clipboard_image()
     timeout = REMOTE_TIMEOUT_MS
   elseif front.kind ~= 'local' then
     return nil
-  elseif vim.env.WAYLAND_DISPLAY and vim.fn.executable('wl-paste') == 1 then
-    list = { 'wl-paste', '--list-types' }
-    read = function(type) return { 'wl-paste', '--no-newline', '--type', type } end
+  elseif display then
+    list = { 'env', 'WAYLAND_DISPLAY=' .. display, 'wl-paste', '--list-types' }
+    read = function(type) return { 'env', 'WAYLAND_DISPLAY=' .. display, 'wl-paste', '--no-newline', '--type', type } end
   elseif vim.env.DISPLAY and vim.fn.executable('xclip') == 1 then
     list = { 'xclip', '-selection', 'clipboard', '-t', 'TARGETS', '-o' }
     read = function(type) return { 'xclip', '-selection', 'clipboard', '-t', type, '-o' } end
