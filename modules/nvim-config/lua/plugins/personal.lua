@@ -61,7 +61,7 @@ return {
         ['Em Andamento'] = 'Function',
         ['A Ser Feito'] = 'DiagnosticHint',
         ['Backlog'] = 'Special',
-        ['Bloqueado'] = 'ErrorMsg',
+        ['Bloqueado'] = 'NvimTreeDiagnosticErrorIcon',
         ['Feito'] = 'Identifier',
         ['Homologação'] = 'Debug',
         ['Entregue'] = 'LspCodeLens',
@@ -84,7 +84,12 @@ return {
         ['Epic'] = { 'WorkhorseBold' },
       },
       tag_title_colors = {
-        ['User Story'] = { ['Suporte'] = 'MiniIconsOrange', ['Projeto'] = 'MiniIconsGreen', ['Melhoria'] = 'MiniIconsBlue' },
+        ['User Story'] = {
+          Suporte = 'MiniIconsOrange',
+          Projeto = 'MiniIconsGreen',
+          Melhoria = 'MiniIconsBlue',
+          Atravessante = 'MiniIconsRed',
+        },
       },
       confirm_changes = 'OnlyOnRemovals',
       cache = { enabled = true, ttl = 300 },
