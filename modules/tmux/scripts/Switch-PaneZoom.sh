@@ -17,6 +17,12 @@
 #            it did not have (a split), is zoomed out, and a new pane goes back
 #            beside the pane it was split from;
 #          - the stash of a window that has been closed is closed with it.
+#        Switch-PaneZoom.sh --landed <session> <window>
+#          Run by the session-window-changed and client-session-changed hooks
+#          in common.conf when a stash window becomes current (prefix+number,
+#          the session picker, choose-tree): the window it holds panes for is
+#          zoomed out and switched to, the cursor on the pane that was active
+#          in the stash -- rather than a window of stray panes on screen.
 #
 # How: tmux can only zoom one pane over all the others, and a pane is only ever
 # hidden by not being in the window. So the panes to hide are parked in a stash
@@ -224,9 +230,23 @@ case "${1:-}" in
     restore "$(tmux display-message -p -t "${2:?Usage: Switch-PaneZoom.sh --restore <pane>}" '#{window_id}')"
     exit 0
     ;;
+  --landed)
+    # Not a stash any more (zoomed out meanwhile), or one whose window is gone
+    # (the sweep closes it): nothing to do.
+    IFS='|' read -r origin focus < <(tmux display-message -p \
+      -t "${3:?Usage: Switch-PaneZoom.sh --landed <session> <window>}" '#{@zoom_origin}|#{pane_id}' 2>/dev/null) || exit 0
+    [ -n "$origin" ] && tmux display-message -p -t "$origin" '' >/dev/null 2>&1 || exit 0
+    # Out of the stash first, in the same list as the zoom-out: the screen goes
+    # straight to the window put back, and no client is left looking at the
+    # stash as its last pane moves out.
+    queue select-window -t "$2:$origin"
+    restore "$origin" "$focus"
+    send
+    exit 0
+    ;;
 esac
 
-pane="${1:?Usage: Switch-PaneZoom.sh <pane> | --restore <pane> | --sweep}"
+pane="${1:?Usage: Switch-PaneZoom.sh <pane> | --restore <pane> | --landed <session> <window> | --sweep}"
 IFS='|' read -r window zoomed full layout < <(tmux display-message -p -t "$pane" \
   '#{window_id}|#{@zoom_stash}|#{window_zoomed_flag}|#{window_layout}')
 
