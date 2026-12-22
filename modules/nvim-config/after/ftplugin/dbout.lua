@@ -54,18 +54,54 @@ for lhs, sign in pairs({ ['>'] = 1, ['<'] = -1 }) do
     if not target then return end
     -- The column's new end in view, the cursor moved along its cell when it would be left out
     target = math.max(target, require('config.dbout_move').reveal(dashes, target, column[2], true))
-    -- Back from a display column to a byte, over the line laid out again
-    line = vim.api.nvim_get_current_line()
-    local byte, cells = 0, 0
-    while byte < #line do
-      local next = vim.str_utf_end(line, byte + 1) + byte + 1
-      cells = cells + vim.api.nvim_strwidth(line:sub(byte + 1, next))
-      if cells > target then break end
-      byte = next
-    end
-    vim.api.nvim_win_set_cursor(0, { lnum, byte })
+    require('config.dbout_move').cursor_to(lnum, target)
   end, { buffer = true, desc = sign > 0 and 'Grow the column' or 'Shrink the column' })
 end
+
+-- <Right> and <Left> scroll the value under the cursor a character inside its cell (20<Right>
+-- by 20), <C-Right> and <C-Left> every value of its column, its header included
+-- (config/dbout_compact.lua); the cursor keeps its place on screen. Off a result, NeoVim's
+for lhs, spec in pairs({
+  ['<Right>'] = { 1, false }, ['<Left>'] = { -1, false },
+  ['<C-Right>'] = { 1, true }, ['<C-Left>'] = { -1, true },
+}) do
+  vim.keymap.set('n', lhs, function()
+    local count = vim.v.count1
+    local dbout = require('config.dbout_compact')
+    local lnum = vim.fn.line('.')
+    local vcol = vim.api.nvim_strwidth(vim.api.nvim_get_current_line():sub(1, vim.fn.col('.') - 1))
+    local target = dbout.scroll(0, lnum, vcol, spec[1] * count, spec[2])
+    if target then
+      require('config.dbout_move').cursor_to(lnum, target)
+    elseif not dbout.value_at(0, lnum, vcol) then
+      vim.cmd.normal({ count .. vim.keycode(lhs), bang = true })
+    end
+  end, { buffer = true, desc = (spec[2] and 'Scroll the column' or 'Scroll the cell') .. (spec[1] > 0 and ' right' or ' left') })
+end
+
+-- Moving inside a cell onto the … in front of its value or after it (h, l, w...) scrolls it by
+-- the character hidden there, the cursor onto it (config/dbout_compact.lua's follow): l walks
+-- along a long value. Only within a cell, in normal mode, so j, k, H and L landing on a … don't
+local follow = vim.api.nvim_create_augroup('dbout_follow', { clear = false })
+vim.api.nvim_clear_autocmds({ group = follow, buffer = 0 })
+vim.api.nvim_create_autocmd('CursorMoved', {
+  group = follow,
+  buffer = 0,
+  callback = function(args)
+    local lnum, col = unpack(vim.api.nvim_win_get_cursor(0))
+    -- Byte columns, turned into display columns only on a …
+    local last = vim.w.dbout_cursor
+    vim.w.dbout_cursor = { args.buf, lnum, col }
+    if not last or last[1] ~= args.buf or last[2] ~= lnum or last[3] == col then return end
+    local line = vim.api.nvim_get_current_line()
+    if line:sub(col + 1, col + 3) ~= '…' or vim.api.nvim_get_mode().mode ~= 'n' then return end
+    local target = require('config.dbout_compact').follow(args.buf, lnum,
+      vim.api.nvim_strwidth(line:sub(1, last[3])), vim.api.nvim_strwidth(line:sub(1, col)))
+    if not target then return end
+    require('config.dbout_move').cursor_to(lnum, target)
+    vim.w.dbout_cursor = { args.buf, lnum, vim.fn.col('.') - 1 }
+  end,
+})
 -- J and K move down and up as j and k, so shift can stay held to move between cells
 vim.keymap.set('n', 'J', 'j', { buffer = true, desc = 'Cell below' })
 vim.keymap.set('n', 'K', 'k', { buffer = true, desc = 'Cell above' })

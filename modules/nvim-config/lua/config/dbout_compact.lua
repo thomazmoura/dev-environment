@@ -37,6 +37,14 @@
 -- under the cursor by a character, showing more or less of the values cut there (its header
 -- included): M.resize lays that result out again from the values kept here, in place, as a
 -- result's lines are the same whatever its widths. Until the buffer is read again.
+--
+-- A value cut on screen also scrolls inside its cell, from the offset it is shown from: … in
+-- front of it shows what is hidden there. <Right>/<Left> scroll the cell under the cursor,
+-- <C-Right>/<C-Left> every cell of its column, header included, by a character (20<Right> by 20;
+-- after/ftplugin/dbout.lua), each kept from scrolling past where its end shows. Moving inside a
+-- cell onto its leading or trailing … (h, l, w...) scrolls it by the character hidden there
+-- (M.follow, on CursorMoved), so l walks along a long value. Also laid out again in place by
+-- M.scroll and M.follow, its column's width unchanged, until the buffer is read again.
 local M = {}
 
 local SEP = '\31'
@@ -53,7 +61,8 @@ local ns = vim.api.nvim_create_namespace('dbout_compact')
 vim.api.nvim_set_hl(0, 'DboutSeparator', { default = true, link = 'WinSeparator' })
 
 -- buf → lnum → { cols = { { from, to }... } (0-based display columns), values = { whole... },
--- header = { column names... }, max = the length a value may have been cut at, or nil }
+-- header = { column names... }, max = the length a value may have been cut at, or nil, row = its
+-- row in the result, 0 the header }
 local cells = {}
 -- buf → { { header = lnum, last = lnum }... }: where each result laid out starts and ends
 local results = {}
@@ -80,20 +89,53 @@ local function width(text)
   return vim.api.nvim_strwidth(text)
 end
 
---- value as shown: line breaks as ↵, tabs as spaces, at most limit cells (MAX_WIDTH by
---- default); and how wide it is whole
-local function shown(value, limit)
-  limit = limit or MAX_WIDTH
-  local text = value:gsub('\r?\n', '↵'):gsub('\r', '↵'):gsub('\t', ' ')
-  local whole = width(text)
-  if whole <= limit then return text, whole end
-  local n = limit - 1
-  local cut = vim.fn.strcharpart(text, 0, n)
-  while width(cut) > limit - 1 do
-    n = n - 1
-    cut = vim.fn.strcharpart(text, 0, n)
+--- value on one line: line breaks as ↵, tabs as spaces
+local function flat(value)
+  return (value:gsub('\r?\n', '↵'):gsub('\r', '↵'):gsub('\t', ' '))
+end
+
+local function chars(text)
+  if not text:find('[\128-\255]') then return #text end
+  return vim.fn.strchars(text)
+end
+
+--- The furthest text scrolls in a cell limit cells wide: the first character (0-based) of the
+--- shortest end that fits after the … in front of it
+local function last_offset(text, limit)
+  -- Too narrow for a … on each side and a character between
+  if limit < 3 then return 0 end
+  if not text:find('[\128-\255]') then return math.max(0, #text - (limit - 1)) end
+  local room, i = limit - 1, #text
+  while i > 0 do
+    local start = i + vim.str_utf_start(text, i)
+    local w = vim.api.nvim_strwidth(text:sub(start, i))
+    if w > room then break end
+    room, i = room - w, start - 1
   end
-  return cut .. '…', whole
+  return vim.str_utfindex(text, 'utf-32', i)
+end
+
+--- value as shown (flat()) from its offset-th character (0-based), at most limit cells
+--- (MAX_WIDTH by default), with a … where it is cut, in front when scrolled; how wide it is
+--- whole, the offset kept (0 for a value shown whole, at most the furthest it scrolls), and the
+--- character (0-based) after the last one shown
+local function shown(value, limit, offset)
+  limit = limit or MAX_WIDTH
+  local text = flat(value)
+  local whole = width(text)
+  if whole <= limit then return text, whole, 0, chars(text) end
+  offset = math.max(0, math.min(offset or 0, last_offset(text, limit)))
+  local lead = offset > 0 and '…' or ''
+  local rest = offset > 0 and vim.fn.strcharpart(text, offset) or text
+  local room = limit - width(lead)
+  if width(rest) <= room then return lead .. rest, whole, offset, offset + chars(rest) end
+  local n = math.max(0, room - 1)
+  local cut = vim.fn.strcharpart(rest, 0, n)
+  while n > 0 and width(cut) > room - 1 do
+    n = n - 1
+    cut = vim.fn.strcharpart(rest, 0, n)
+  end
+  return lead .. cut .. '…', whole, offset, offset + n
 end
 
 --- The rows of the result whose header is lines[first], as lists of values, and the line after
@@ -169,24 +211,33 @@ local function parse_psql_expanded(lines, first)
   return records, last + 1
 end
 
---- Appends the result to out, the whole values of its lines to found, and the separators to
---- draw over it to marks ({ line, byte, text }, 0-based) and its frame to frames
---- ({ line, side = 'left'|'right'|'above'|'below', text }). limits holds the widest each
---- column is shown (MAX_WIDTH where it has none). Returns the columns' widths, and how wide
---- each would be with nothing cut
-local function render(header, rows, out, found, marks, frames, max, limits)
-  limits = limits or {}
+--- Appends range's result (its columns, rows and max, and limits, the widest each column is
+--- shown, MAX_WIDTH where it has none, and offsets, row (0 the header) → column → the
+--- character each cell is shown from) to out, the whole values of its lines to found, and the
+--- separators to draw over it to marks ({ line, byte, text }, 0-based) and its frame to frames
+--- ({ line, side = 'left'|'right'|'above'|'below', text }). Sets range's widths, the columns'
+--- widths, wholes, how wide each would be with nothing cut, and right, the right-aligned
+--- columns; its offsets are kept to where each cell scrolls
+local function render(range, out, found, marks, frames)
+  local header, rows, limits, offsets = range.columns, range.rows, range.limits, range.offsets
   local widths, wholes, right, texts, names = {}, {}, {}, {}, {}
+  --- The cell's text from its offset, the offset kept to where it scrolls
+  local function cell(r, c, value)
+    local at = offsets[r] and offsets[r][c]
+    local text, whole, kept = shown(value, limits[c], at)
+    if at then offsets[r][c] = kept end
+    return text, whole
+  end
   for c, name in ipairs(header) do
     local whole
-    names[c], whole = shown(name, limits[c])
+    names[c], whole = cell(0, c, name)
     widths[c], wholes[c] = math.max(width(names[c]), 1), math.max(whole, 1)
   end
   for r, row in ipairs(rows) do
     texts[r] = {}
     for c, value in ipairs(row) do
       local whole
-      texts[r][c], whole = shown(value, limits[c])
+      texts[r][c], whole = cell(r, c, value)
       widths[c] = math.max(widths[c], width(texts[r][c]))
       wholes[c] = math.max(wholes[c], whole)
       -- Right-aligned, as sqlcmd prints numbers: every value of the column is one
@@ -217,7 +268,7 @@ local function render(header, rows, out, found, marks, frames, max, limits)
     return left .. table.concat(runs, joint) .. right
   end
 
-  local function add(line_texts, values, align)
+  local function add(line_texts, values, align, r)
     local parts = {}
     for c, text in ipairs(line_texts) do
       local pad = (' '):rep(widths[c] - width(text))
@@ -225,7 +276,7 @@ local function render(header, rows, out, found, marks, frames, max, limits)
     end
     parts[#parts] = parts[#parts]:gsub('%s+$', '')
     table.insert(out, table.concat(parts, ' '))
-    if values then found[#out] = { cols = cols, values = values, header = header, max = max } end
+    if values then found[#out] = { cols = cols, values = values, header = header, max = range.max, row = r } end
     frame()
     local at = 0
     for c = 1, #parts - 1 do
@@ -235,7 +286,7 @@ local function render(header, rows, out, found, marks, frames, max, limits)
     end
   end
 
-  add(names, header, false)
+  add(names, header, false, 0)
   table.insert(frames, { #out - 1, 'above', rule('┌', '┬', '┐') })
   local dashes = {}
   for c, w in ipairs(widths) do
@@ -249,10 +300,10 @@ local function render(header, rows, out, found, marks, frames, max, limits)
     table.insert(marks, { #out - 1, at, out[#out]:sub(at + 1, at + 1) == '-' and '─' or '┼' })
   end
   for r, row in ipairs(rows) do
-    add(texts[r], row, true)
+    add(texts[r], row, true, r)
   end
   table.insert(frames, { #out - 1, 'below', rule('└', '┴', '┘') })
-  return widths, wholes
+  range.widths, range.wholes, range.right = widths, wholes, right
 end
 
 --- Replaces lines first to last (0-based, end exclusive) of buf as if read from the file: not
@@ -303,8 +354,8 @@ function M.compact(buf)
   local expanded = false
   local function add(header, rows, max)
     if #out == 0 then table.insert(out, '') end
-    local range = { header = #out + 1, columns = header, rows = rows, max = max, limits = {} }
-    range.widths, range.wholes = render(header, rows, out, found, marks, frames, max)
+    local range = { header = #out + 1, columns = header, rows = rows, max = max, limits = {}, offsets = {} }
+    render(range, out, found, marks, frames)
     range.last = #out
     table.insert(ranges, range)
   end
@@ -367,6 +418,20 @@ local function range_at(buf, lnum)
   end
 end
 
+--- Lays range's result out again in buf, in place: its lines are as many whatever its widths
+--- and offsets
+local function relayout(buf, range)
+  local out, found, marks, frames = {}, {}, {}, {}
+  render(range, out, found, marks, frames)
+  local offset = range.header - 1
+  vim.api.nvim_buf_clear_namespace(buf, ns, offset, range.last)
+  write(buf, offset, range.last, out)
+  for l, entry in pairs(found) do
+    cells[buf][l + offset] = entry
+  end
+  draw(buf, out, frames, marks, offset)
+end
+
 --- Grows the column at line lnum, display column vcol (0-based), of buf by delta cells
 --- (shrinks it when negative), to at least one cell and at most its widest value whole, and
 --- lays its result out again. Returns the display column the cursor keeps its place in the
@@ -382,19 +447,95 @@ function M.resize(buf, lnum, vcol, delta)
   local limit = math.max(1, math.min(range.widths[c] + delta, range.wholes[c]))
   if limit == range.widths[c] then return nil end
   range.limits[c] = limit
-
-  local out, found, marks, frames = {}, {}, {}, {}
-  range.widths, range.wholes = render(range.columns, range.rows, out, found, marks, frames, range.max, range.limits)
-  local offset = range.header - 1
-  vim.api.nvim_buf_clear_namespace(buf, ns, offset, range.last)
-  write(buf, offset, range.last, out)
-  for l, entry in pairs(found) do
-    cells[buf][l + offset] = entry
-  end
-  draw(buf, out, frames, marks, offset)
+  relayout(buf, range)
 
   local new = cells[buf][range.header].cols[c]
   return math.min(new[1] + vcol - cols[c][1], new[2]), range.header + 1, new
+end
+
+--- Scrolls the value at line lnum, display column vcol (0-based), of buf by delta characters
+--- (back when negative), or with column every value of its column, header included, each kept
+--- between its start and where its end shows, and lays its result out again. Returns the
+--- display column the cursor keeps its place in the cell at; nil off a result laid out or when
+--- nothing scrolls
+function M.scroll(buf, lnum, vcol, delta, column)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  local row = (cells[buf] or {})[lnum]
+  if not row then return nil end
+  local range = range_at(buf, lnum)
+  local c = column_at(row.cols, vcol)
+  local targets = { row.row }
+  if column then
+    for r = 1, #range.rows do targets[r + 1] = r end
+    targets[1] = 0
+  end
+  local moved = false
+  for _, r in ipairs(targets) do
+    local value = r == 0 and range.columns[c] or range.rows[r][c]
+    local before = range.offsets[r] and range.offsets[r][c] or 0
+    local _, _, after = shown(value or '', range.limits[c], before + delta)
+    if after ~= before then
+      range.offsets[r] = range.offsets[r] or {}
+      range.offsets[r][c] = after
+      moved = true
+    end
+  end
+  if not moved then return nil end
+  relayout(buf, range)
+
+  local new = cells[buf][range.header].cols[c]
+  return math.min(new[1] + vcol - row.cols[c][1], new[2])
+end
+
+--- Where the value of row (cells' entry for its line) in column c starts on screen (0-based
+--- display column, after a right-aligned one's padding), and its text, first character shown
+--- and the one after its last
+local function cell_text(range, row, c)
+  local value = row.values[c]
+  local text, _, offset, after = shown(value, range.limits[c], range.offsets[row.row] and range.offsets[row.row][c])
+  local col = row.cols[c]
+  local start = col[1]
+  if row.row > 0 and range.right[c] then start = col[2] + 1 - width(text) end
+  return start, text, offset, after
+end
+
+--- The cursor moved along line lnum of buf from display column from to vcol (0-based): when
+--- both are in the same cell and vcol is on the … in front of its value or after it, scrolls
+--- the value by the character hidden there and lays its result out again. Returns the display
+--- column of that character, now shown; nil otherwise
+function M.follow(buf, lnum, from, vcol)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  local row = (cells[buf] or {})[lnum]
+  if not row then return nil end
+  local c = column_at(row.cols, vcol)
+  if column_at(row.cols, from) ~= c then return nil end
+  local range = range_at(buf, lnum)
+  local start, text, offset, after = cell_text(range, row, c)
+  local value, limit = row.values[c], range.limits[c]
+  local target, new
+  if offset > 0 and vcol == start then
+    -- The … in front: the character before the first shown, shown back
+    target, new = offset - 1, offset - 1
+  elseif after < chars(flat(value)) and vcol == start + width(text) - 1 then
+    -- The … after: scrolled until the first character it hides is shown
+    target, new = after, offset
+    repeat
+      local _, _, kept, last = shown(value, limit, new + 1)
+      -- Too narrow to scroll (shown() keeps it at 0)
+      if kept <= new then return nil end
+      new = kept
+    until last > target
+  else
+    return nil
+  end
+  range.offsets[row.row] = range.offsets[row.row] or {}
+  range.offsets[row.row][c] = new
+  relayout(buf, range)
+
+  row = cells[buf][lnum]
+  start = cell_text(range, row, c)
+  local before = vim.fn.strcharpart(flat(value), new, target - new)
+  return start + (new > 0 and 1 or 0) + width(before)
 end
 
 --- The whole value at line lnum, display column vcol (0-based), of buf, its column's name, and
