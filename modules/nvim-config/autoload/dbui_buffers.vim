@@ -76,6 +76,111 @@ function! dbui_buffers#newest_first() abort
   endif
 endfunction
 
+function! s:collect(lines, job, data, event) abort
+  call extend(a:lines, a:data)
+endfunction
+
+" The output lines of each command, all run at once; [] when CTRL-C stopped them
+function! s:run_all(cmds) abort
+  let [jobs, outputs] = [[], []]
+  for cmd in a:cmds
+    let [cmd, env] = [copy(cmd), {}]
+    " The password goes in the job's environment, not in env's argv, as dadbod does
+    if get(cmd, 0, '') ==# 'env'
+      call remove(cmd, 0)
+      while get(cmd, 0, '') =~# '^\w\+='
+        let env[matchstr(cmd[0], '^\w\+')] = matchstr(cmd[0], '=\zs.*')
+        call remove(cmd, 0)
+      endwhile
+    endif
+    call add(outputs, [])
+    call add(jobs, jobstart(cmd, {
+          \ 'env': env,
+          \ 'stdout_buffered': 1,
+          \ 'on_stdout': function('s:collect', [outputs[-1]]),
+          \ }))
+    call chanclose(jobs[-1], 'stdin')
+  endfor
+  let statuses = []
+  try
+    let statuses = jobwait(jobs)
+  finally
+    if empty(statuses) || index(statuses, -2) > -1
+      call map(copy(jobs), 'jobstop(v:val)')
+    endif
+  endtry
+  if index(statuses, -2) > -1
+    return []
+  endif
+  " Without the empty item after the last line break
+  return map(outputs, {i, lines -> statuses[i] ? [] : lines[: empty(get(lines, -1, 'x')) ? -2 : -1]})
+endfunction
+
+" dadbod-ui's drawer.populate_schemas, for SQL Server with its two queries (schemas and tables)
+" run at once: NeoVim is frozen meanwhile, and each sqlcmd is a login of its own
+function! dbui_buffers#populate_schemas(db) abort dict
+  if a:db.scheme !=# 'sqlserver' || empty(a:db.conn)
+    return self._populate_schemas(a:db)
+  endif
+  let scheme = db_ui#schemas#get(a:db.scheme)
+  let cmd = db#adapter#dispatch(a:db.conn, 'interactive') + scheme.args
+  let results = s:run_all([cmd + [scheme.schemes_query], cmd + [scheme.schemes_tables_query]])
+  if empty(results)
+    call db_ui#notifications#warning('Tables of '.a:db.name.' not read: interrupted. R in the drawer reads them')
+    return a:db
+  endif
+  let [schemas, tables] = results
+  let by_schema = {}
+  let a:db.tables.list = []
+  for [schema, table] in scheme.parse_results(tables, 2)
+    if !self._is_schema_ignored(schema)
+      let by_schema[schema] = add(get(by_schema, schema, []), table)
+      call add(a:db.tables.list, table)
+    endif
+  endfor
+  let a:db.schemas.list = filter(scheme.parse_results(schemas, 1), {_, schema -> !self._is_schema_ignored(schema)})
+  for schema in a:db.schemas.list
+    if !has_key(a:db.schemas.items, schema)
+      let a:db.schemas.items[schema] = {'expanded': 0, 'tables': {'expanded': 1, 'list': [], 'items': {}}}
+    endif
+    let a:db.schemas.items[schema].tables.list = sort(get(by_schema, schema, []))
+    call self.populate_table_items(a:db.schemas.items[schema].tables)
+  endfor
+  return a:db
+endfunction
+
+" dadbod-ui's query.setup_buffer, connecting a database whose connection failed or was
+" interrupted (CTRL-C) first. dadbod-ui would leave b:db empty: no database for the SQL
+" language servers, and the completion freezing NeoVim on a connection nothing else gets
+function! dbui_buffers#setup_buffer(db, ...) abort dict
+  if empty(a:db.conn)
+    let drawer = s:drawer()
+    call drawer.dbui.connect(a:db)
+    if !empty(a:db.conn)
+      call drawer.populate(a:db)
+      call drawer.render()
+    endif
+  endif
+  return call(self._setup_buffer, [a:db] + a:000, self)
+endfunction
+
+" The drawer opening (after/ftplugin/dbui.lua): both of the above in place of dadbod-ui's
+function! dbui_buffers#connections() abort
+  let drawer = s:drawer()
+  if empty(drawer)
+    return
+  endif
+  if !has_key(drawer, '_populate_schemas')
+    let drawer._populate_schemas = drawer.populate_schemas
+    let drawer.populate_schemas = function('dbui_buffers#populate_schemas')
+  endif
+  let query = drawer.get_query()
+  if !has_key(query, '_setup_buffer')
+    let query._setup_buffer = query.setup_buffer
+    let query.setup_buffer = function('dbui_buffers#setup_buffer')
+  endif
+endfunction
+
 " <Tab> in the drawer (after/ftplugin/dbui.lua): the buffer or saved query under the cursor
 " opened in the query window, as <CR> does, with the cursor kept in the drawer
 function! dbui_buffers#preview() abort

@@ -50,6 +50,9 @@ SCHEMES.postgres = SCHEMES.postgresql
 -- Secret name → the password the server took this session, or false when it needs none
 local session = {}
 
+-- Whether the last with_password had the server take that very URL, its database included
+local checked = false
+
 local function notify(message, level)
   vim.notify('dadbod: ' .. message, level or vim.log.levels.INFO)
 end
@@ -197,6 +200,7 @@ end
 ---@param url string
 ---@return string|nil
 function M.with_password(url)
+  checked = false
   local parsed = vim.fn['db#url#parse'](url)
   local scheme = SCHEMES[parsed.scheme]
   if not scheme or not parsed.user or parsed.password or vim.in_fast_event()
@@ -214,6 +218,7 @@ function M.with_password(url)
     end
     if taken then
       session[name] = password
+      checked = true
     end
   end
   if password == false then
@@ -221,6 +226,12 @@ function M.with_password(url)
   end
   -- As dadbod does with the password it asks for itself
   return vim.fn.substitute(url, [[://[^:/@]*\zs@]], ':' .. vim.fn['db#url#encode'](password) .. '@', '')
+end
+
+--- Whether the last with_password just logged in with its URL, so that dadbod need not try it
+--- again (sqlserver_locksmith#auth_input)
+function M.just_checked()
+  return checked
 end
 
 --- DBUI in a new tab, once locksmith is unlocked: asks for its password (again, even after it

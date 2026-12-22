@@ -20,6 +20,12 @@ function! sqlserver_locksmith#auth_pattern() abort
   return 'login failed'
 endfunction
 
+" What db#connect runs to try the login. Nothing (v:false) when building its command, right
+" before, already did: each sqlcmd is a new login, over a second on some servers
+function! sqlserver_locksmith#auth_input() abort
+  return v:lua.require'config.dadbod_locksmith'.just_checked() ? v:false : "\n"
+endfunction
+
 function! sqlserver_locksmith#canonicalize(url) abort
   return db#adapter#sqlserver#canonicalize(a:url)
 endfunction
