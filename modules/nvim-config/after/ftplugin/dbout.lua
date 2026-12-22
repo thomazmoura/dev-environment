@@ -24,6 +24,21 @@ vim.keymap.set('o', 'ic', function()
   return ':call db_ui#dbout#get_cell_value()<CR>'
 end, { buffer = true, expr = true, silent = true, desc = 'Cell value' })
 
+-- The whole table under the cursor (config/dbout_export.lua): yiT yanks it as CSV, yaT as a
+-- Markdown table for a paperboy e-mail, to "+ too. <Leader>yiT saves the CSV to a file and
+-- <Leader>yaT copies a table to paste in Teams, both over the global <Leader>y ("+y). Only y
+-- takes iT and aT: the results are not for editing
+for lhs, spec in pairs({ iT = { 'yank_csv', 'Table (yanked as CSV)' }, aT = { 'yank_markdown', 'Table (yanked as Markdown)' } }) do
+  vim.keymap.set('o', lhs, function()
+    if vim.v.operator == 'y' then require('config.dbout_export')[spec[1]](vim.v.register) end
+    return '<Esc>'
+  end, { buffer = true, expr = true, silent = true, desc = spec[2] })
+end
+vim.keymap.set('n', '<Leader>yiT', function() require('config.dbout_export').save_csv() end,
+  { buffer = true, desc = 'Save the table as CSV' })
+vim.keymap.set('n', '<Leader>yaT', function() require('config.dbout_export').copy_html() end,
+  { buffer = true, desc = 'Copy the table for Teams' })
+
 -- dadbod-ui's ic, header yank and foreign key jump find a Postgres result's dash line by psql's
 -- ---+---, but config/dbout_compact.lua lays it out as sqlcmd's, runs split by spaces: SQL
 -- Server's pattern finds both. Its schemes are one dictionary per dialect, changed in place

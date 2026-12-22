@@ -556,4 +556,13 @@ function M.result_at(buf, lnum)
   if range then return range.header, range.last end
 end
 
+--- The result laid out that holds line lnum of buf, its values whole: its columns' names, its
+--- rows (lists of values), right, the right-aligned columns, and the length a value may have been
+--- cut at (value_at's); nil off one. Not to be changed: they are what is laid out again
+function M.table_at(buf, lnum)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  local range = range_at(buf, lnum)
+  if range then return { columns = range.columns, rows = range.rows, right = range.right, max = range.max } end
+end
+
 return M
