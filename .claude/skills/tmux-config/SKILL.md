@@ -34,7 +34,7 @@ The host's `~/.tmux.conf` is a local file that sources `~/.modules/wsl2/tmux.con
 - `PANE_KINDS` / `pane_kind`: the kinds the picker pane offers (NeoVim, Terminal, Claude Code, Copilot, Codex, Open Code, Workhorse, Workhorse (builds), Paperboy, Steward, DadBod (database), Scripts) and what each runs.
 - `label_pane`: sets `@pane_label`, which layouts, zoom and pane jumping key on.
 - `die` / `warn`: fail inside a popup (waits for a key press) or as a tmux message.
-- `ssh-helpers.sh`: ssh sessions (`ssh_option`, `remote_run`, `ssh_command`, remote agent unlock). `worktree-helpers.sh`: the `prefix,t,w` worktrees (made beside their repository as `<repo>.<name>`) and their registry. `link-helpers.sh`: linked machines (`link_probe`, `link_make`, `open_on_peer`).
+- `ssh-helpers.sh`: ssh sessions (`ssh_option`, `remote_run`, `ssh_command`, remote agent unlock). `worktree-helpers.sh`: the `prefix,t,w` worktrees (made beside their repository as `<repo>.<name>`), their registry, and the `code-scripts/<repo>.<name>` link to `code-scripts/<repo>` that each one has until it is removed, so its panes get the repository's settings. `link-helpers.sh`: linked machines (`link_probe`, `link_make`, `open_on_peer`).
 
 ## Concepts you'll be asked about
 

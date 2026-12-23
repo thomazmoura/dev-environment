@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Removes a git worktree: its registry row, its session, the folder and -- when
-# it is merged -- its branch. See remove_worktree in worktree-helpers.sh for the
+# Removes a git worktree: its registry row, its session, the folder, its
+# code-scripts link and -- when it is merged -- its branch. See remove_worktree in worktree-helpers.sh for the
 # order and the reasons for it.
 #
 # Usage: Remove-Worktree.sh [--ask] [--force] [--target <user@host>] <path>

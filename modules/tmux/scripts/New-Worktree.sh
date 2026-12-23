@@ -11,7 +11,9 @@
 #      exists;
 #   2. records it in the registry (~/.worktrees), which is what lets closing
 #      the session offer to remove it and what the manager on prefix+t, W lists;
-#   3. hands over to Open-WorktreeSession.sh, which creates the session with the
+#   3. links its code-scripts folder to the repository's, so its panes get the
+#      same settings (link_code_scripts in worktree-helpers.sh);
+#   4. hands over to Open-WorktreeSession.sh, which creates the session with the
 #      standard layout and switches to it from inside this popup.
 #
 # Fired from an ssh session (prefix+n) it does all of that on the host that
@@ -95,6 +97,11 @@ output="$(wt_sh "$target" "$create" "$repo" "$origin" "$dest" "$name" 2>&1)" ||
   die "${output:-Could not create the worktree}"
 
 registry_add "$dest" "$repo" "$target"
+
+# Before the session: its panes read code-scripts as they start. The worktree is
+# good without the link, so failing to make it is only worth a word.
+link_code_scripts "$dest" "$repo" "$target" ||
+  tmux display-message "Could not link the code-scripts of $(basename "$dest")"
 
 host_option=()
 [ -n "$target" ] && host_option=(-t "$target")

@@ -275,6 +275,52 @@ worktree_branch() {
   wt_git "${2:-}" -C "$1" symbolic-ref --quiet --short HEAD 2>/dev/null
 }
 
+# The scripts in <code folder>/code-scripts/<project> are what gives a project's
+# panes their settings (Run-CodeFolderScripts in kernel-profile.ps1), found by
+# the project's folder name: a worktree in foo.bar would look for its own and
+# find none. So it gets a link there, foo.bar -> foo, for as long as it exists.
+#
+# code_scripts_sh is the sh both functions below start with, on the worktree's
+# host. From the worktree ($1) and its repository ($2) it sets $scripts, the
+# code-scripts folder in the nearest folder above the repository that has one,
+# and $link and $original, the names the profile looks for in it: the first
+# level below the code folder, AT/ aside. It stops there when there is no
+# code-scripts, or when both have the same name (a worktree inside its
+# repository, or two folders of one project), which needs no link.
+code_scripts_sh='
+root=$(dirname "$2")
+while [ ! -d "$root/code-scripts" ]; do
+  [ "$root" = / ] && exit 0
+  root=$(dirname "$root")
+done
+scripts=$root/code-scripts
+project() { p=${1#"${root%/}"/}; p=${p#AT/}; printf "%s\n" "${p%%/*}"; }
+case "$1" in "${root%/}"/*) ;; *) exit 0 ;; esac
+link=$(project "$1")
+original=$(project "$2")
+[ "$link" = "$original" ] && exit 0
+'
+
+# link_code_scripts <path> <repo> [target]
+# Links the worktree's code-scripts folder to its repository's. Anything already
+# there under that name is left as it is, and a repository with no code-scripts
+# folder has nothing to link to.
+link_code_scripts() {
+  wt_sh "${3:-}" "$code_scripts_sh"'
+[ -d "$scripts/$original" ] || exit 0
+[ -e "$scripts/$link" ] || [ -L "$scripts/$link" ] && exit 0
+ln -s "$original" "$scripts/$link"' "$1" "$2"
+}
+
+# unlink_code_scripts <path> <repo> [target]
+# Removes the link link_code_scripts made, and only that: a real folder, or a
+# link to somewhere else, was put there by someone and stays.
+unlink_code_scripts() {
+  wt_sh "${3:-}" "$code_scripts_sh"'
+[ -L "$scripts/$link" ] && [ "$(readlink "$scripts/$link")" = "$original" ] || exit 0
+rm "$scripts/$link" && echo "removed code-scripts link $link"' "$1" "$2"
+}
+
 # remove_worktree <path> [force] [target]
 # Removes a worktree and everything that points at it, printing one line per
 # thing it did. In this order:
@@ -287,12 +333,14 @@ worktree_branch() {
 #      that exist nowhere else are never lost. An unmerged branch is kept and
 #      reported.
 #   4. The <repo>.worktrees folder an older worktree was in, once it is empty.
-#   5. The worktree's session, if one is open -- a session sitting in a
+#   5. Its code-scripts link (link_code_scripts), also when the folder had
+#      already gone.
+#   6. The worktree's session, if one is open -- a session sitting in a
 #      directory that no longer exists is only a trap. Last, because the caller
 #      may be running *in* that session (the manager pane, opened inside the
 #      worktree's own session), and killing it takes the caller with it.
 #
-# Steps 2 to 4 happen on the worktree's host; step 5 is always here, because the
+# Steps 2 to 5 happen on the worktree's host; step 6 is always here, because the
 # session is ours and only its panes are on the remote.
 #
 # <target> defaults to the host the registry recorded, so the callers that work
@@ -334,6 +382,7 @@ remove_worktree() {
       return 1
     fi
   fi
+  [ -n "$repo" ] && unlink_code_scripts "$path" "$repo" "$target"
 
   session="$(open_session_named "$(session_name_for "$path" "$repo" "$target")")"
   if [ -n "$session" ]; then
