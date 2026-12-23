@@ -5,8 +5,8 @@
 # the pane's current path (display-popup -d) and told which pane it was fired
 # from (-t "#{pane_id}"). Asks for a name, then:
 #
-#   1. creates <repo>.worktrees/<name> beside it (see worktree-helpers.sh for why
-#      a sibling folder) on a branch called <name>, branched from whatever the
+#   1. creates <repo>.<name> beside it (see worktree-helpers.sh for why a
+#      sibling folder) on a branch called <name>, branched from whatever the
 #      pane has checked out -- or checks <name> out there if the branch already
 #      exists;
 #   2. records it in the registry (~/.worktrees), which is what lets closing
@@ -74,23 +74,21 @@ name="$(printf '%s' "$name" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
 # A pure string check, so it is asked of the git here even for a remote worktree.
 git check-ref-format --branch "$name" >/dev/null 2>&1 || die "Not a valid branch name: $name"
 
-dest="$(dirname "$repo")/$(basename "$repo").worktrees/${name//\//-}"
+dest="$repo.${name//\//-}"
 
 # Everything that changes something, in one round trip -- the checks included,
-# since a check answered here would be about the wrong machine. Same order and
-# the same meanings as before: refuse a path that exists, make the container
-# folder, ask *the repository* whether the branch exists but add the worktree
-# from *the pane's* directory, so a new branch forks from what the pane has
-# checked out. A failed add takes the container folder it just made with it.
+# since a check answered here would be about the wrong machine: refuse a path
+# that exists, then ask *the repository* whether the branch exists but add the
+# worktree from *the pane's* directory, so a new branch forks from what the pane
+# has checked out.
 create='
 repo=$1 origin=$2 dest=$3 name=$4
 [ -e "$dest" ] && { echo "Already exists: $dest" >&2; exit 3; }
-mkdir -p "$(dirname "$dest")" || { echo "Could not create $(dirname "$dest")" >&2; exit 4; }
 if git -C "$repo" show-ref --verify --quiet "refs/heads/$name"; then
   git -C "$origin" worktree add "$dest" "$name" 2>&1
 else
   git -C "$origin" worktree add -b "$name" "$dest" 2>&1
-fi || { status=$?; rmdir "$(dirname "$dest")" 2>/dev/null; exit "$status"; }
+fi
 '
 
 output="$(wt_sh "$target" "$create" "$repo" "$origin" "$dest" "$name" 2>&1)" ||

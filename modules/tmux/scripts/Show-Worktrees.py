@@ -191,8 +191,9 @@ def repo_root(directory: str, target: str = "") -> str:
 def session_name(tree: Worktree) -> str:
     """Must stay in step with session_name_for in worktree-helpers.sh."""
     name = os.path.basename(tree.path)
-    if not tree.main:
-        name = f"{os.path.basename(tree.repo)}_{name}"
+    repo = os.path.basename(tree.repo)
+    if not tree.main and not name.startswith(repo + "."):
+        name = f"{repo}_{name}"
     name = name.replace(".", "_")
     if tree.target:
         host = tree.host.replace(".", "_").replace(":", "_")

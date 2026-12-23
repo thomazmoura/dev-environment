@@ -10,11 +10,12 @@
 #
 # Worktrees are created as siblings of the repository they came from:
 #
-#   <code folder>/foo                  the repository
-#   <code folder>/foo.worktrees/bar    worktree "bar", on branch "bar"
+#   <code folder>/foo        the repository
+#   <code folder>/foo.bar    its worktree on branch "bar"
 #
-# which keeps them in the code folder (code-folder.sh: ~/code, or /Git), where
-# prefix+/ already finds them.
+# on the same level as the repository, so prefix+/ lists them as it does any
+# project (project_folders.py). They used to go in <code folder>/foo.worktrees/bar,
+# a level too deep for that list; ones still there go on working from the manager.
 #
 # A worktree also has a *host*. Fired from an ssh session (prefix+n), the
 # bindings work on the machine that session's panes are on: the repository, the
@@ -132,7 +133,9 @@ repo_root() {
 # The name a session opened on <dir> is given. Pass <repo> when <dir> is a
 # linked worktree of it: the session is then named after both, <repo>_<dir>
 # (dev-environment_fix-radar), so worktrees of different repositories do not
-# collide and each sorts next to its repository's session. Pass <target> for a
+# collide and each sorts next to its repository's session. A folder already
+# called <repo>.<name>, as New-Worktree.sh makes them, has the repository in it
+# and gets the same name without another prefix. Pass <target> for a
 # worktree on another machine, and the host goes in front the way
 # New-SshSession.sh names its own sessions (workhorse-dev-environment_fix-radar)
 # -- which is also what keeps a remote worktree apart from a local one of the
@@ -145,9 +148,12 @@ repo_root() {
 # session:window.pane targets -- nor, in the host part, colons. Must stay in
 # step with session_name in Show-Worktrees.py.
 session_name_for() {
-  local name host
+  local name host repo
   name="$(basename "$1")"
-  [ -n "${2:-}" ] && name="$(basename "$2")_$name"
+  if [ -n "${2:-}" ]; then
+    repo="$(basename "$2")"
+    [[ $name == "$repo".* ]] || name="${repo}_$name"
+  fi
   name="$(printf '%s' "$name" | tr '.' '_')"
   if [ -n "${3:-}" ]; then
     host="$(printf '%s' "$(ssh_host "$3")" | tr '.:' '__')"
@@ -280,7 +286,7 @@ worktree_branch() {
 #   3. The branch, with -d: git deletes it only when it is merged, so commits
 #      that exist nowhere else are never lost. An unmerged branch is kept and
 #      reported.
-#   4. The <repo>.worktrees folder, once it is empty.
+#   4. The <repo>.worktrees folder an older worktree was in, once it is empty.
 #   5. The worktree's session, if one is open -- a session sitting in a
 #      directory that no longer exists is only a trap. Last, because the caller
 #      may be running *in* that session (the manager pane, opened inside the
@@ -355,8 +361,9 @@ remove_worktree_folder() {
     fi
   fi
 
-  # Only our own container folder: a worktree made some other way (Claude's
-  # .claude/worktrees, say) sits in a folder that is not ours to tidy.
+  # Only the container folder New-Worktree.sh used to make: a worktree beside its
+  # repository has none, and one made some other way (Claude's .claude/worktrees,
+  # say) sits in a folder that is not ours to tidy.
   case "$(dirname "$path")" in
     *.worktrees) wt_sh "$target" 'rmdir "$1" 2>/dev/null || true' "$(dirname "$path")" ;;
   esac

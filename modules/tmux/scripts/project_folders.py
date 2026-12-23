@@ -18,6 +18,9 @@ folders differ), ~/..., or absolute. The code folder is always a parent and is
 never written to the file. Each machine reads its own file: a peer's folders
 come from the peer's.
 
+A folder listed itself brings its git worktrees along: prefix+t, w makes them
+beside it as <folder>.<name>, where no parent may be listing them.
+
     settings_path()        where the file is
     load()                 (parents, folders) from it; empty when it is missing
     projects(root)         [(shown, path)] for the pickers, sorted
@@ -99,6 +102,13 @@ def _children(parent: str) -> list[str]:
         return []
 
 
+def _worktrees(folder: str) -> list[str]:
+    """The worktrees beside `folder`: <folder>.<name>, with the .git *file* a
+    linked worktree has where a repository has a directory."""
+    return [path for path in _children(os.path.dirname(folder))
+            if path.startswith(folder + ".") and os.path.isfile(os.path.join(path, ".git"))]
+
+
 def projects(root: str, path: str | None = None) -> list[tuple[str, str]]:
     """The pickers' folders under the code folder `root` and the settings file:
     (shown, absolute path) pairs, sorted by what is shown."""
@@ -107,7 +117,9 @@ def projects(root: str, path: str | None = None) -> list[tuple[str, str]]:
     candidates = _children(root)
     for parent in parents:
         candidates += _children(resolve(parent, root))
-    candidates += [resolve(folder, root) for folder in folders]
+    for folder in folders:
+        path = resolve(folder, root)
+        candidates += [path, *_worktrees(path)]
 
     seen: set[str] = set()
     result = []
