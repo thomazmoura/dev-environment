@@ -35,5 +35,6 @@ return {
       -- The SQL language servers of the connection's kind, connected to its database
       on_attach = function(buf) require('config.sql_dialect').refresh(buf) end,
     },
+    startup = { query = 'last' },
   },
 }
