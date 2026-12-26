@@ -81,6 +81,24 @@ return {
         if vim.fn.exists('*db_ui#statusline') == 0 then return '' end
         return vim.fn['db_ui#statusline']({ show = { 'db_name', 'table' }, separator = ' - ', prefix = '' })
       end
+      -- inquerier.nvim's connection (as whom, and where), the transaction open on it, by name, and
+      -- the query running, coloured while a transaction is open. Never what loads the plugin
+      local component
+      local function inquerier()
+        if not component and package.loaded['inquerier.status'] then
+          component = require('inquerier.status').component()
+        end
+        return component
+      end
+      local inquerier_status = {
+        function() return inquerier()[1]() end,
+        cond = function() return inquerier() ~= nil and component.cond() end,
+        color = function() return inquerier() and component.color() end,
+      }
+      -- Its queries' files by their name alone: their folder says nothing, and takes its room
+      local function short_name(name)
+        return vim.b.inquerier and vim.fs.basename(name) or name
+      end
       -- The SQL language server of the buffer (config/sql_dialect.lua)
       local function sql_dialect()
         return require('config.sql_dialect').statusline()
@@ -105,13 +123,13 @@ return {
         },
         sections = {
           lualine_a = { 'mode' },
-          lualine_b = { 'diagnostics', { 'filename', path = 1 } },
+          lualine_b = { 'diagnostics', { 'filename', path = 1, fmt = short_name } },
           lualine_c = section_c,
           lualine_x = {
             { noice.mode.get, cond = noice.mode.has, color = { fg = '#ff9e64' } },
             { noice.search.get, cond = noice.search.has, color = { fg = '#ff9e64' } },
           },
-          lualine_y = { 'selectioncount', dadbod, sql_dialect, 'progress', 'filetype', encoding, 'fileformat' },
+          lualine_y = { 'selectioncount', dadbod, inquerier_status, sql_dialect, 'progress', 'filetype', encoding, 'fileformat' },
           lualine_z = { 'location' },
         },
         inactive_sections = {

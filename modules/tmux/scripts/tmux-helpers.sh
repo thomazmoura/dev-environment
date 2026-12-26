@@ -315,7 +315,7 @@ replace_pane() {
 # --- Pane kinds ----------------------------------------------------------------
 # What the picker pane of the default layout offers (Select-PaneKind.sh), in
 # the order it lists them: the first is what Enter picks straight away.
-PANE_KINDS=("NeoVim" "Terminal" "Claude Code" "Copilot" "Codex" "Open Code" "Workhorse" "Workhorse (builds)" "Paperboy" "Steward" "Notes" "DadBod (database)" "Scripts")
+PANE_KINDS=("NeoVim" "Terminal" "Claude Code" "Copilot" "Codex" "Open Code" "Workhorse" "Workhorse (builds)" "Paperboy" "Steward" "Notes" "DadBod (database)" "Inquerier (database)" "Scripts")
 
 # pane_kind <pane> <kind>
 # Sets kind_command, kind_no_exit and kind_no_pwsh to what a pane of <kind> runs, ready for
@@ -402,6 +402,12 @@ pane_kind() {
       # with its status bar: DBUI opens query buffers. Single quotes:
       # pwsh_invocation wraps the whole command in double ones.
       kind_command="nvim -c 'DatabaseUI alone'"
+      ;;
+    "Inquerier (database)")
+      # The same with inquerier.nvim, meant to replace DBUI: its drawer as the
+      # only tab (nvim-config/lua/plugins/inquerier.lua), with the status bar
+      # too, which shows the connection and any open transaction.
+      kind_command="nvim -c 'Inquerier alone'"
       ;;
     Codex) kind_command="codex" ;;
     "Open Code") kind_command="nvs use latest && opencode" ;;

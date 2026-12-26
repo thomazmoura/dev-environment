@@ -55,6 +55,9 @@ return {
       group = vim.api.nvim_create_augroup('SqlKeymaps', { clear = true }),
       pattern = 'sql',
       callback = function(args)
+        require('config.sql_completion_triggers').attach(args.buf)
+        -- inquerier.nvim maps its own in its buffers (plugins/inquerier.lua)
+        if vim.b[args.buf].inquerier then return end
         local function before_run() require('config.dbui_buffers').before_run(args.buf) end
         vim.keymap.set('n', '<Leader>r', function()
           before_run()
@@ -75,7 +78,6 @@ return {
         -- One of the buffer's earlier results, in the results window (config/dbout_history.lua)
         vim.keymap.set('n', '<Leader>d?', function() require('config.dbout_history').pick() end,
           { buffer = args.buf, desc = 'Results history' })
-        require('config.sql_completion_triggers').attach(args.buf)
       end,
     })
 

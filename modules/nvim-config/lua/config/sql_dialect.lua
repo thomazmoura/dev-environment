@@ -5,7 +5,8 @@
 --
 -- A buffer's dialect comes from, in order:
 --   1. a pin: :SqlDialect sqlserver|postgres, <Leader>dm / <Leader>dp
---   2. its dadbod connection (b:db, then w:, t:, g:db), as DBUI query buffers have
+--   2. its connection: inquerier.nvim's (b:inquerier), or dadbod's (b:db, then w:, t:, g:db), as
+--      DBUI query buffers have
 --   3. its text: T-SQL or Postgres-only syntax (GO, [names], @vars / ::casts, $$, RETURNING)
 --   4. DEFAULT
 -- 3 and 4 are re-checked on InsertLeave and write. :SqlDialect auto (<Leader>da)
@@ -89,6 +90,11 @@ function M.dadbod_url(buf)
   if type(db) == 'string' then return db end
 end
 
+--- The buffer's inquerier.nvim connection ({ id, name, type, server, database... }, no password)
+function M.inquerier(buf)
+  if vim.b[buf].inquerier then return require('inquerier').connection(buf) end
+end
+
 --- The dialect of the buffer's dadbod connection, if it is one of the two
 local function from_dadbod(buf)
   local db = M.dadbod_url(buf)
@@ -111,10 +117,12 @@ local function from_text(buf)
   if scores.postgres > scores.sqlserver then return 'postgres' end
 end
 
---- dialect, source ('pinned', 'dadbod', 'text' or 'default')
+--- dialect, source ('pinned', 'inquerier', 'dadbod', 'text' or 'default')
 local function decide(buf)
   local b = vim.b[buf]
   if b.sql_dialect_source == 'pinned' then return b.sql_dialect, 'pinned' end
+  local connection = M.inquerier(buf)
+  if connection then return connection.type, 'inquerier' end
   local dialect = from_dadbod(buf)
   if dialect then return dialect, 'dadbod' end
   dialect = from_text(buf)

@@ -15,6 +15,7 @@ Personal dotfiles + dev environment. Each tool is a folder in `modules/`, deploy
 | PDFs as Markdown (`pdfcat`, `pdf2md`, opening a `*.pdf` in NeoVim) | `modules/pdf/`, `modules/nvim-config/lua/config/pdf.lua` | the scripts' header comments |
 | Script library (`prefix,s`) | `modules/scripts/` | its `README.md` |
 | sql-assist, our SQL Server and Postgres language servers (Expand * and Toggle ; code actions, join/INSERT completion, `<Leader>r`'s statements) | `modules/sql-assist/` (C#: `sqlserver/`, `postgres/`, shared `common/`) | its `README.md` |
+| Inquerier, the SQL client meant to replace dadbod (`<Leader>DB`, the picker pane's Inquerier) | `<code folder>/inquerier.nvim` (its own repository), `modules/nvim-config/lua/plugins/inquerier.lua` | its `README.md` and `AGENTS.md` |
 | .NET debugging in NeoVim (`<Leader>dr`/`dR` projects, `<Leader>dt` tests, attaching to `dotnet watch`), netcoredbg | `modules/nvim-config/lua/config/dotnet_debug/`, `modules/debugging/` | its `README.md` |
 | Project folders file (`~/.config/dev-environment/projects.json`) and steward.nvim (`:Steward projects`, `~/code/steward.nvim`) | `modules/tmux/scripts/project_folders.py`, `Get-ProjectFolders.py` | `.claude/skills/tmux-config/SKILL.md` |
 | Global Claude Code skills (linked into `~/.claude/skills`) | `modules/skills/` | |

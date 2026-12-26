@@ -20,6 +20,8 @@
 -- or with :e) gets one, to the database its name starts with, once entered and before a run;
 -- so does a saved query, to the database its folder is named after (connectable() tells the
 -- files that do, for config/dbui_pickers.lua).
+-- inquerier.nvim shares the folders (plugins/inquerier.lua): the buffers it took (b:inquerier) and
+-- those opened in a tab with its drawer are left to it.
 -- autoload/dbui_buffers.vim changes dadbod-ui's list and connections in place, and points
 -- the result of a run at the file its buffer moved to, so R there runs that query.
 local M = {}
@@ -231,12 +233,22 @@ local function has_connection(buf)
   return (type(db) == 'string' and db ~= '') or (type(db) == 'table' and not vim.tbl_isempty(db))
 end
 
+--- Whether the buffer is inquerier.nvim's: it took it, or will, as its drawer is in the tab
+local function inqueriers(buf)
+  if vim.b[buf].inquerier then return true end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == 'inquerier' then return true end
+  end
+  return false
+end
+
 --- An entry or saved query without a connection of its own (one from an earlier session, or
 --- opened with :e or a picker) gets its database's: the one dadbod-ui assigned it, else the
 --- one its name starts with (an entry) or its folder names (a saved query), connected first
 --- when it isn't yet. The SQL language servers then connect to it too
 local function ensure_connection(buf)
-  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= '' or has_connection(buf) then return end
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= '' or has_connection(buf)
+    or inqueriers(buf) then return end
   -- Without the drawer (DBUI not opened yet) there is no database to assign
   local key, file = database_of(vim.api.nvim_buf_get_name(buf))
   if not file then return end

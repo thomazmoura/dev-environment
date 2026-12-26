@@ -10,6 +10,8 @@
 --
 -- Pressed while sqlserver-assist is still starting (the .NET server takes a few seconds),
 -- the statement runs once it is ready, unless the buffer was changed or left meanwhile.
+--
+-- inquerier.nvim's <Leader>r cuts its statements here too (M.statements), and runs them itself.
 local M = {}
 
 local ns = vim.api.nvim_create_namespace('sql_statement')
@@ -87,15 +89,29 @@ local function position(starts, offset)
   return row, offset - starts[row]
 end
 
-function M.run()
-  local buf = vim.api.nvim_get_current_buf()
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  local text = table.concat(lines, '\n')
+--- The lines' start offsets in the text they make together
+local function line_starts(lines)
   local starts, offset = {}, 0
   for i, line in ipairs(lines) do
     starts[i] = offset
     offset = offset + #line + 1
   end
+  return starts
+end
+
+--- The statements of sql, buf's text, by its dialect: inquerier.nvim's hook (plugins/inquerier.lua),
+--- which runs the one under the cursor itself. cursor is { row, col }; callback({{start, end}, ...})
+--- with byte offsets, the end excluded, or callback(nil, error)
+function M.statements(buf, sql, cursor, callback)
+  local lines = vim.split(sql, '\n', { plain = true })
+  SPLITTERS[vim.b[buf].sql_dialect or 'sqlserver'](buf, lines, line_starts(lines), cursor[1], cursor[2], callback)
+end
+
+function M.run()
+  local buf = vim.api.nvim_get_current_buf()
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local text = table.concat(lines, '\n')
+  local starts = line_starts(lines)
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local cursor = starts[row] + col
   local tick = vim.b[buf].changedtick

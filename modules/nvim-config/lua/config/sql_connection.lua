@@ -1,4 +1,5 @@
--- Connects the SQL language servers to a sql buffer's dadbod database. A sqlserver: URL:
+-- Connects the SQL language servers to a sql buffer's database: its inquerier.nvim connection's
+-- (which hands its password over when asked), or its dadbod one's. A sqlserver: URL:
 -- - SqlToolsService (sqlserver_ls) with connection/connect, as VS Code's mssql extension
 --   does. Without it the server only parses the text: with it, hover (gh, K) shows a column's
 --   type and nullability, and gd on a table or view opens its CREATE script, which the server
@@ -28,7 +29,8 @@ local METHODS = { SqlPassword = 'SqlLogin', ActiveDirectoryPassword = 'ActiveDir
 -- Optional: encrypted when the server asks for it, as sqlcmd does by default
 local ENCRYPT = { ['true'] = 'Mandatory', yes = 'Mandatory', mandatory = 'Mandatory', strict = 'Strict' }
 
--- client id → buffer → { url, uri } it was connected to and under
+-- client id → buffer → { url, uri } it was connected to (a dadbod URL, or an Inquerier connection's
+-- id and database) and under
 local connected = {}
 
 -- Whether the warning about the LSP log level was given this session
@@ -126,6 +128,63 @@ end
 -- ask for the password); nil when they can't be connected
 local OPTIONS = { sqlserver = sqlserver_options, postgres = postgres_options }
 
+-- The same from an Inquerier connection, password included
+local INQUERIER_OPTIONS = {
+  sqlserver = function(connection)
+    return {
+      server = connection.server .. (connection.port and (',' .. connection.port) or ''),
+      database = connection.database,
+      user = connection.user,
+      password = connection.password,
+      authenticationType = 'SqlLogin',
+      encrypt = ({ optional = 'Optional', strict = 'Strict' })[connection.encryption] or 'Mandatory',
+      trustServerCertificate = connection.trust_certificate == true,
+      applicationName = 'nvim',
+    }
+  end,
+  postgres = function(connection)
+    return {
+      connection_string = join({
+        { 'Host', connection.server },
+        { 'Port', connection.port },
+        { 'Database', connection.database },
+        { 'Username', connection.user },
+        { 'Password', connection.password },
+        { 'SSL Mode', connection.encryption == 'optional' and 'Prefer'
+          or connection.trust_certificate and 'Require' or 'VerifyFull' },
+        { 'Application Name', 'nvim' },
+      }),
+      password = connection.password,
+    }
+  end,
+}
+
+--- What the buffer's servers are to be connected to: a key that changes with it, its dialect and
+--- options(callback), giving what CONNECT takes, or nil. nil without a connection
+local function target_of(buf)
+  local dialects = require('config.sql_dialect')
+  local connection = dialects.inquerier(buf)
+  if connection then
+    return table.concat({ 'inquerier', connection.id, connection.server, connection.database or '' }, ' '), connection.type,
+      function(callback)
+        require('inquerier').connection_for(buf, function(full)
+          callback(full and INQUERIER_OPTIONS[full.type](full))
+        end)
+      end
+  end
+  local url = dialects.dadbod_url(buf)
+  if not url then return end
+  require('lazy').load({ plugins = { 'vim-dadbod' } })
+  url = vim.fn['db#resolve'](url)
+  local dialect = SCHEMES[url:match('^(%w+):') or '']
+  -- Asked once for all the dialect's servers (it may ask for the password)
+  local opts
+  return url, dialect, function(callback)
+    if opts == nil then opts = OPTIONS[dialect](url) or false end
+    callback(opts or nil)
+  end
+end
+
 -- How each server is connected to a buffer's database, and disconnected from it
 local CONNECT = {
   sqlserver_ls = function(client, buf, uri, opts, buffers)
@@ -159,19 +218,11 @@ local function logging_messages()
   return vim.lsp.log.get_level() <= vim.log.levels.DEBUG
 end
 
---- Connects the buffer's servers to its dadbod connection, unless they already are: the
---- servers of its URL's dialect, the others to none
+--- Connects the buffer's servers to its connection, unless they already are: the servers of
+--- its dialect, the others to none
 function M.sync(buf)
-  local url = require('config.sql_dialect').dadbod_url(buf)
-  local dialect
-  if url then
-    require('lazy').load({ plugins = { 'vim-dadbod' } })
-    url = vim.fn['db#resolve'](url)
-    dialect = SCHEMES[url:match('^(%w+):') or '']
-  end
+  local url, dialect, options = target_of(buf)
   local uri = vim.uri_from_bufnr(buf)
-  -- Asked once for all the dialect's servers (it may ask for the password)
-  local opts
   for _, name in ipairs(SERVERS) do
     local client = vim.lsp.get_clients({ bufnr = buf, name = name })[1]
     local target = dialect == DIALECT[name] and url or nil
@@ -180,20 +231,24 @@ function M.sync(buf)
     if client and ((current and current.url) ~= target or (current and current.uri ~= uri)) then
       connected[client.id] = buffers
       if current then DISCONNECT[name](client, current.uri) end
-      buffers[buf] = target and { url = target, uri = uri } or nil
-      if target then
-        if opts == nil then opts = OPTIONS[dialect](target) or false end
-        if opts and opts.password and logging_messages() then
-          -- Asked again on the next sync, once the level is back up
-          buffers[buf] = nil
-          if not warned_log then
-            warned_log = true
-            vim.notify('SQL: not connecting the language servers while the LSP log level is DEBUG:'
-              .. ' lsp.log would get the password', vim.log.levels.WARN)
+      local wanted = target and { url = target, uri = uri } or nil
+      buffers[buf] = wanted
+      if wanted then
+        options(function(opts)
+          -- Closed or connected to another meanwhile
+          if buffers[buf] ~= wanted or not vim.api.nvim_buf_is_valid(buf) then return end
+          if opts and opts.password and logging_messages() then
+            -- Asked again on the next sync, once the level is back up
+            buffers[buf] = nil
+            if not warned_log then
+              warned_log = true
+              vim.notify('SQL: not connecting the language servers while the LSP log level is DEBUG:'
+                .. ' lsp.log would get the password', vim.log.levels.WARN)
+            end
+          elseif opts then
+            CONNECT[name](client, buf, uri, opts, buffers)
           end
-        elseif opts then
-          CONNECT[name](client, buf, uri, opts, buffers)
-        end
+        end)
       end
     end
   end
@@ -249,9 +304,15 @@ function M.setup()
     pattern = '*/mssql_definition_*/*.sql',
     callback = function(args)
       local from = vim.api.nvim_get_current_buf()
-      if from ~= args.buf and vim.bo[from].filetype == 'sql' then
-        vim.b[args.buf].db = require('config.sql_dialect').dadbod_url(from)
+      if from == args.buf or vim.bo[from].filetype ~= 'sql' then return end
+      local connection = require('config.sql_dialect').inquerier(from)
+      if connection then
+        -- Scheduled: once it is read
+        return vim.schedule(function()
+          if vim.api.nvim_buf_is_valid(args.buf) then require('inquerier.queries').connect(args.buf, connection) end
+        end)
       end
+      vim.b[args.buf].db = require('config.sql_dialect').dadbod_url(from)
     end,
   })
   vim.api.nvim_create_autocmd('LspDetach', {

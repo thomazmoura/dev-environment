@@ -11,7 +11,7 @@ return {
   -- ui-select replaces vim.ui.select, so it has to be there before the first
   -- code action rather than on the first :Telescope
   event = 'VeryLazy',
-  -- Files and grep mute, in the DBUI tab, the files that would open without a database
+  -- Files and grep mute, in the DBUI tab or Inquerier's, the files that would open without a database
   -- connection (config/dbui_pickers.lua)
   keys = {
     { '<Leader>/', function() require('config.dbui_pickers').find_files() end, desc = 'Find files' },

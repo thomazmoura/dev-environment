@@ -49,7 +49,8 @@ local function is_result(buf)
 end
 
 local function is_query_buffer(buf)
-  return QUERY_FILETYPES[vim.bo[buf].filetype] and require('config.sql_dialect').dadbod_url(buf) ~= nil
+  -- b:inquerier: inquerier.nvim's, which shows its own results
+  return QUERY_FILETYPES[vim.bo[buf].filetype] and not vim.b[buf].inquerier and require('config.sql_dialect').dadbod_url(buf) ~= nil
 end
 
 local function entry_of(buf, file)

@@ -39,7 +39,10 @@ return {
     sources = {
       default = { 'lsp', 'snippets', 'buffer', 'path' },
       per_filetype = {
-        sql = { 'sql_assist', 'snippets', 'dadbod', 'buffer' },
+        -- An inquerier.nvim buffer (plugins/inquerier.lua) completes its own connection's tables
+        sql = function()
+          return { 'sql_assist', 'snippets', vim.b.inquerier and 'inquerier' or 'dadbod', 'buffer' }
+        end,
         lua = { inherit_defaults = true, 'lazydev' },
         -- "@" + letters completes any file under the working directory (config/fd_files.lua)
         markdown = { inherit_defaults = true, 'fd_files' },
@@ -53,6 +56,7 @@ return {
         path = { module = 'config.bare_path' },
         -- Tables and columns filtered fuzzily, not only by their start
         dadbod = { name = 'Dadbod', module = 'config.dadbod_fuzzy' },
+        inquerier = { name = 'Inquerier', module = 'inquerier.complete' },
         -- sqlserver-assist or postgres-assist (modules/sql-assist), the only language servers
         -- completing in sql buffers (plugins/lsp.lua): a join's ON from the foreign keys and an
         -- INSERT's column list with all the table's columns, ahead of everything else. Its own
