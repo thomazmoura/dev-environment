@@ -5,13 +5,15 @@
 # Without a kind it runs inside a pane: an fzf list of what the pane could be
 # (PANE_KINDS in tmux-helpers.sh -- NeoVim, Terminal, the coding agents,
 # Workhorse, Paperboy, Steward, the repository's .notes, the database UI, the script library), and the pane turns into whatever
-# is chosen -- Scripts into prefix+s's script picker, asking right here. Enter straight away picks NeoVim.
+# is chosen -- Scripts into prefix+s's script picker, asking right here. Enter straight away picks NeoVim,
+# or the project's pane.picker setting (:Steward settings, project_settings.py),
+# which is listed first.
 # Enter on something that is not an option asks again; Esc or C-c closes the
 # pane, and Restore-PickerPane.sh puts a new picker back if that leaves the
 # window with nothing but the Git, Agents and Notes panes.
 # Set-NeovimLayout.sh starts it in the main pane of every new session, so a
 # session opens on Git, Agents and this question rather than on a NeoVim you
-# may not want.
+# may not want -- unless the project's pane.open setting answers it beforehand.
 #
 # With a kind it splits a new pane off -t running that kind, the way
 # New-ToolPane.sh does -- prefix+e and prefix+- then e open NeoVim that way,
@@ -102,9 +104,17 @@ fi
 # job (Restore-PickerPane.sh), not this loop's.
 require_tools tmux fzf
 pane="$(current_pane "${target:-${TMUX_PANE:-}}")"
+# The preferred kind goes to the top rather than under the cursor, so it is
+# still the best match that Enter takes once a query is typed.
+preferred="$(pane_setting "$pane" picker)"
+kinds=()
+[ -z "$preferred" ] || kinds+=("$preferred")
+for kind in "${PANE_KINDS[@]}"; do
+  [ "$kind" = "$preferred" ] || kinds+=("$kind")
+done
 while :; do
   status=0
-  kind="$(printf '%s\n' "${PANE_KINDS[@]}" |
+  kind="$(printf '%s\n' "${kinds[@]}" |
     fzf --reverse --no-sort --prompt='pane> ' --header='What should this pane be?')" || status=$?
   # 1 is fzf's "no match": Enter on a query that matches nothing. Anything
   # else -- 130 for Esc or C-c, 2 for an error -- closes the pane.

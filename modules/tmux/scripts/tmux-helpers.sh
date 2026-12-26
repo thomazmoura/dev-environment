@@ -314,7 +314,9 @@ replace_pane() {
 
 # --- Pane kinds ----------------------------------------------------------------
 # What the picker pane of the default layout offers (Select-PaneKind.sh), in
-# the order it lists them: the first is what Enter picks straight away.
+# the order it lists them: the first is what Enter picks straight away, unless
+# the pane.picker setting puts another one there (pane_setting). steward.nvim's
+# settings.schema.json lists them too, as the values of pane.open and pane.picker.
 PANE_KINDS=("NeoVim" "Terminal" "Claude Code" "Copilot" "Codex" "Open Code" "Workhorse" "Workhorse (builds)" "Paperboy" "Steward" "Notes" "Inquerier (database)" "Scripts")
 
 # pane_kind <pane> <kind>
@@ -415,6 +417,28 @@ pane_kind() {
       ;;
     *) return 1 ;;
   esac
+}
+
+# pane_setting <pane> <open|picker>
+# Prints the kind project-settings.json sets for <pane>'s session
+# (project_settings.py): what a new session opens on (open) or what its picker
+# offers first (picker). Nothing when it is not set, or is not in PANE_KINDS --
+# which says so in the status line -- and nothing for an open of Picker, which
+# is what not setting it means.
+pane_setting() {
+  local pane=$1 setting=$2 session path target value kind
+  [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/dev-environment/project-settings.json" ] || return 0
+  session="$(tmux display-message -p -t "$pane" '#{session_name}')"
+  path="$(tmux display-message -p -t "$pane" '#{session_path}')"
+  target="$(ssh_option "$pane" @ssh_target)"
+  value="$(python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/project_settings.py" \
+    "pane.$setting" "$session" "$path" "$target" 2>/dev/null)" || return 0
+  [ -n "$value" ] || return 0
+  [ "$setting" != open ] || [ "$value" != Picker ] || return 0
+  for kind in "${PANE_KINDS[@]}"; do
+    [ "$kind" != "$value" ] || { printf '%s' "$kind"; return 0; }
+  done
+  tmux display-message "project-settings.json: pane.$setting is not a pane kind: $value"
 }
 
 # has_notes <pane>

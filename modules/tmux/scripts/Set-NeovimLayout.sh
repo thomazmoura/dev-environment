@@ -7,6 +7,11 @@
 # project's setup command instead. With -H it is the home layout: Paperboy's
 # inbox on the left half of the rest and Workhorse's last query on the right.
 #
+# A project can have a new session (-n) open on one of the picker's kinds
+# instead of asking: the pane.open setting (:Steward settings,
+# project_settings.py). Only then -- a picker that comes back later, once that
+# pane is closed, asks.
+#
 # A project that keeps a .notes file at the root of its repository gets a third
 # pane at the bottom of the radar column: that file in a nearly bare NeoVim (the Notes
 # pane kind, also in the picker). Both prefix+v and prefix+V bring it back when it is
@@ -53,8 +58,8 @@
 #            unanswered picker gets a new window with the layout instead, and
 #            the picker is turned into Paperboy.
 #   -n       the target is the only pane of a window the caller has just
-#            created, still an idle shell: it becomes the picker (NeoVim with
-#            -f, Paperboy or Workhorse with -H) rather than being built around.
+#            created, still an idle shell: it becomes the picker or the
+#            project's pane.open (NeoVim with -f, Paperboy or Workhorse with -H) rather than being built around.
 #   -k       leave the focus where it is, for the automatic repairs
 #            (Repair-Layouts.sh): the user is typing somewhere and the layout
 #            changing around them shouldn't take their keys elsewhere -- unless
@@ -432,18 +437,26 @@ if [ -n "$column_only" ]; then
 fi
 
 # A window the caller has just created (-n), with none of the layout in it
-# yet: its one pane becomes the picker, or NeoVim with -f, and the fixed panes
+# yet: its one pane becomes the picker (or the project's pane.open), or NeoVim with -f, and the fixed panes
 # are built around it below. Any other window's panes are the user's, the one
 # the binding fired in included -- a window with no layout at all just gets the
 # radar column beside what is already there (and, with -f, NeoVim between the
 # two).
-fresh=""
+fresh="" opened=""
 if [ -n "$new_window" ] && [ -z "$git$agents$notes$terminal$neovim$picker$paperboy$workhorse" ]; then
   fresh="yes"
   if [ -n "$home" ]; then
     set_home_main "$top"
     queue_label "$top" "$home_main"
     mark_role "$top" "${home_main,,}"
+  elif [ -z "$force" ] && opened="$(pane_setting "$top" open)" && [ -n "$opened" ]; then
+    # As the picker leaves a pane it turned into this kind: NeoVim's role, or
+    # none.
+    pane_kind "$top" "$opened"
+    opened_command=$kind_command
+    [ -n "$kind_local" ] || opened_command="$(pane_command "$top" "$kind_command" "$kind_no_exit" "$kind_no_pwsh")"
+    queue_label "$top" "$opened"
+    [ "$opened" != NeoVim ] || { neovim=$top; mark_role "$top" neovim; }
   elif [ -z "$force" ]; then
     picker=$top
     queue_label "$picker" "Picker"
@@ -615,6 +628,8 @@ fi
 if [ -n "$fresh" ]; then
   if [ -n "$home" ]; then
     queue send-keys -t "$top" "$(closing_line "$main_command")" C-m
+  elif [ -n "$opened" ]; then
+    queue send-keys -t "$top" "$(closing_line "$opened_command")" C-m
   elif [ -n "$picker" ]; then
     queue send-keys -t "$picker" "$picker_line" C-m
   else
