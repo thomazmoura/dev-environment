@@ -11,13 +11,13 @@ return {
   -- ui-select replaces vim.ui.select, so it has to be there before the first
   -- code action rather than on the first :Telescope
   event = 'VeryLazy',
-  -- Files and grep mute, in the DBUI tab or Inquerier's, the files that would open without a database
-  -- connection (config/dbui_pickers.lua)
+  -- Files and grep mute, in Inquerier's tab, the files that would open without a database
+  -- connection (config/inquerier_pickers.lua)
   keys = {
-    { '<Leader>/', function() require('config.dbui_pickers').find_files() end, desc = 'Find files' },
-    { '<C-p>', function() require('config.dbui_pickers').find_files() end, desc = 'Find files' },
-    { '<Leader>*', function() require('config.dbui_pickers').live_grep() end, desc = 'Grep' },
-    { '<C-f>', function() require('config.dbui_pickers').live_grep() end, desc = 'Grep' },
+    { '<Leader>/', function() require('config.inquerier_pickers').find_files() end, desc = 'Find files' },
+    { '<C-p>', function() require('config.inquerier_pickers').find_files() end, desc = 'Find files' },
+    { '<Leader>*', function() require('config.inquerier_pickers').live_grep() end, desc = 'Grep' },
+    { '<C-f>', function() require('config.inquerier_pickers').live_grep() end, desc = 'Grep' },
     { '<Leader>?', '<cmd>Telescope buffers<cr>', desc = 'Buffers' },
     { '<Leader><C-p>', '<cmd>Telescope buffers<cr>', desc = 'Buffers' },
     { '<Leader>h', '<cmd>Telescope help_tags<cr>', desc = 'Help' },

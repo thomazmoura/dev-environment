@@ -1,5 +1,5 @@
 -- HTML to the clipboard of the device you're typing on, as text/html, so what it is pasted in
--- (Teams, Outlook, Word) takes it formatted: <Leader>yaT's table (config/dbout_export.lua).
+-- (Teams, Outlook, Word) takes it formatted: <Leader>yaT's table in Inquerier's results (plugins/inquerier.lua).
 --
 -- "+ (config/clipboard.lua) carries text only, as does the OSC 52 it uses for other devices. Here
 -- it goes to wl-copy on this machine's display, or over the link's ssh master on the linked

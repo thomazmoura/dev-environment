@@ -1,5 +1,5 @@
--- gb in an html buffer (after/ftplugin/html.lua), in dadbod's results on an HTML cell and in
--- its popup (config/dbout_cell.lua): the HTML in the browser, on the device typing over SSH
+-- gb in an html buffer (after/ftplugin/html.lua), in Inquerier's results on an HTML cell and in
+-- its popup (plugins/inquerier.lua): the HTML in the browser, on the device typing over SSH
 -- (xray.nvim's open, a URL serving the file), vim.ui.open where xray is not around.
 --
 -- A file on disk opens as itself, so its relative links, styles and images resolve. Anything

@@ -1,21 +1,17 @@
 -- <Leader>/ (<C-p>) and <Leader>* (<C-f>), telescope's find_files and live_grep, from
--- plugins/telescope.lua. In the DBUI tab (a window of the drawer in it), or inquerier.nvim's, a file that would
--- open without a database connection is listed muted (DbuiPickerMuted, Comment by default):
--- only the query location's entries named after a database and the saved queries in a
--- database's folder open ready to run (config/dbui_buffers.lua's connectable(), or Inquerier's own); the rest, as
--- .drafts/, connections.json or loose .sql files, open as plain text. Elsewhere, unchanged
+-- plugins/telescope.lua. In inquerier.nvim's tab (a window of the drawer in it), a file that would
+-- open without a database connection is listed muted (InquerierPickerMuted, Comment by default),
+-- as its connectable() tells. Elsewhere, unchanged
 local M = {}
 
-vim.api.nvim_set_hl(0, 'DbuiPickerMuted', { link = 'Comment', default = true })
+vim.api.nvim_set_hl(0, 'InquerierPickerMuted', { link = 'Comment', default = true })
 
--- The drawers' filetypes, and the module telling which files connect
-local DRAWERS = { dbui = 'config.dbui_buffers', inquerier = 'inquerier.queries' }
-
---- What tells which files connect in the current tab, by the drawer it holds; nil without one
+--- What tells which files connect, in a tab with Inquerier's drawer; nil without one
 local function connectable_here()
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    local module = DRAWERS[vim.bo[vim.api.nvim_win_get_buf(win)].filetype]
-    if module then return require(module).connectable end
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == 'inquerier' then
+      return require('inquerier.queries').connectable
+    end
   end
 end
 
@@ -32,7 +28,7 @@ local function muting(make, connectable)
       local path = e.path
       if known[path] == nil then known[path] = connectable(path) end
       if known[path] then return text, style end
-      return text, { { { 0, #text }, 'DbuiPickerMuted' } }
+      return text, { { { 0, #text }, 'InquerierPickerMuted' } }
     end
     return entry
   end

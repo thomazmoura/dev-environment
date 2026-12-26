@@ -5,8 +5,7 @@
 --
 -- A buffer's dialect comes from, in order:
 --   1. a pin: :SqlDialect sqlserver|postgres, <Leader>dm / <Leader>dp
---   2. its connection: inquerier.nvim's (b:inquerier), or dadbod's (b:db, then w:, t:, g:db), as
---      DBUI query buffers have
+--   2. its connection: inquerier.nvim's (b:inquerier)
 --   3. its text: T-SQL or Postgres-only syntax (GO, [names], @vars / ::casts, $$, RETURNING)
 --   4. DEFAULT
 -- 3 and 4 are re-checked on InsertLeave and write. :SqlDialect auto (<Leader>da)
@@ -30,7 +29,6 @@ end
 
 local SERVERS = { sqlserver = { 'sqlserver_ls', 'sqlserver_assist' }, postgres = { 'postgres_lsp', 'postgres_assist' } }
 local NAMES = { sqlserver = 'SQL Server', postgres = 'Postgres' }
-local SCHEMES = { sqlserver = 'sqlserver', postgres = 'postgres', postgresql = 'postgres' }
 
 -- How many lines the text check reads
 local MAX_LINES = 1000
@@ -79,26 +77,9 @@ for dialect, patterns in pairs(MARKERS) do
   MARKERS[dialect] = vim.tbl_map(function(p) return vim.regex([[\v\c]] .. p) end, patterns)
 end
 
---- The buffer's dadbod connection (b:db, then w:, t:, g:db), as written there
-function M.dadbod_url(buf)
-  local db = vim.b[buf].db
-  if db == nil then
-    local win = vim.fn.bufwinid(buf)
-    db = (win ~= -1 and vim.w[win].db) or vim.t.db or vim.g.db
-  end
-  if type(db) == 'table' then db = db.db_url end
-  if type(db) == 'string' then return db end
-end
-
 --- The buffer's inquerier.nvim connection ({ id, name, type, server, database... }, no password)
 function M.inquerier(buf)
   if vim.b[buf].inquerier then return require('inquerier').connection(buf) end
-end
-
---- The dialect of the buffer's dadbod connection, if it is one of the two
-local function from_dadbod(buf)
-  local db = M.dadbod_url(buf)
-  return db and SCHEMES[db:match('^(%w+):')]
 end
 
 --- The dialect whose syntax the buffer has more lines of, nil on a tie
@@ -117,15 +98,13 @@ local function from_text(buf)
   if scores.postgres > scores.sqlserver then return 'postgres' end
 end
 
---- dialect, source ('pinned', 'inquerier', 'dadbod', 'text' or 'default')
+--- dialect, source ('pinned', 'inquerier', 'text' or 'default')
 local function decide(buf)
   local b = vim.b[buf]
   if b.sql_dialect_source == 'pinned' then return b.sql_dialect, 'pinned' end
   local connection = M.inquerier(buf)
   if connection then return connection.type, 'inquerier' end
-  local dialect = from_dadbod(buf)
-  if dialect then return dialect, 'dadbod' end
-  dialect = from_text(buf)
+  local dialect = from_text(buf)
   if dialect then return dialect, 'text' end
   -- A tie keeps what the buffer had: an edit without markers changes nothing
   if b.sql_dialect then return b.sql_dialect, b.sql_dialect_source end
@@ -246,7 +225,9 @@ function M.setup()
     pattern = 'sql',
     callback = function(args)
       local buf = args.buf
-      -- Scheduled: DBUI sets b:db right after the edit that fires this
+      -- The menu after a join's ON and an INSERT's '(', which these servers fill
+      require('config.sql_completion_triggers').attach(buf)
+      -- Scheduled: Inquerier sets b:inquerier around the edit that fires this
       vim.schedule(function() M.refresh(buf) end)
 
       vim.api.nvim_clear_autocmds({ group = group, buffer = buf })
@@ -264,7 +245,11 @@ function M.setup()
       end
       map('<Leader>dm', 'sqlserver', 'SQL: SQL Server')
       map('<Leader>dp', 'postgres', 'SQL: Postgres')
-      map('<Leader>da', 'auto', 'SQL: dialect from connection/text')
+      -- Inquerier's buffers have its table alias there (plugins/inquerier.lua), and their dialect
+      -- from the connection: :SqlDialect auto drops a pin in them
+      if not vim.b[buf].inquerier then
+        map('<Leader>da', 'auto', 'SQL: dialect from connection/text')
+      end
     end,
   })
 

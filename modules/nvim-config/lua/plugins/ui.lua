@@ -77,10 +77,6 @@ return {
     dependencies = { 'folke/noice.nvim' },
     opts = function()
       local noice = require('noice').api.status
-      local function dadbod()
-        if vim.fn.exists('*db_ui#statusline') == 0 then return '' end
-        return vim.fn['db_ui#statusline']({ show = { 'db_name', 'table' }, separator = ' - ', prefix = '' })
-      end
       -- inquerier.nvim's connection (as whom, and where), the transaction open on it, by name, and
       -- the query running, coloured while a transaction is open. Never what loads the plugin
       local component
@@ -129,7 +125,7 @@ return {
             { noice.mode.get, cond = noice.mode.has, color = { fg = '#ff9e64' } },
             { noice.search.get, cond = noice.search.has, color = { fg = '#ff9e64' } },
           },
-          lualine_y = { 'selectioncount', dadbod, inquerier_status, sql_dialect, 'progress', 'filetype', encoding, 'fileformat' },
+          lualine_y = { 'selectioncount', inquerier_status, sql_dialect, 'progress', 'filetype', encoding, 'fileformat' },
           lualine_z = { 'location' },
         },
         inactive_sections = {

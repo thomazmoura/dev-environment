@@ -7,7 +7,7 @@
 --   <Leader>Z - a tab with the buffer as its only window, for working in it a
 --               while (gd, splits, Telescope). The tabline is hidden meanwhile
 -- Either key, while zoomed in either way, zooms back out, handing the cursor
--- back to the original window. config/dbout_cell.lua opens its popup with
+-- back to the original window. Inquerier's cell popup (plugins/inquerier.lua) opens with
 -- M.float_config() and its tab with M.open_tab(), so both look and close alike.
 local M = {}
 

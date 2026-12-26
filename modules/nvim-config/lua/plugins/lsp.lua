@@ -241,12 +241,12 @@ return {
 
       -- SQL: the servers claim the sql filetype, so they are not in
       -- vim.lsp.enable: config/sql_dialect.lua starts the ones matching each
-      -- buffer's dadbod connection or syntax. SqlToolsService and the Postgres
+      -- buffer's Inquerier connection or syntax. SqlToolsService and the Postgres
       -- server need no database for syntax errors.
       local function sql_root(bufnr, on_dir)
         on_dir(vim.fs.root(bufnr, { 'postgres-language-server.jsonc', '.git' }) or vim.fn.getcwd())
       end
-      -- sql buffers complete from dadbod and sqlserver_assist or postgres_assist only (blink's
+      -- sql buffers complete from Inquerier and sqlserver_assist or postgres_assist only (blink's
       -- sql_assist source), and are formatted by those two only
       local function leave_to_assist(client)
         client.server_capabilities.completionProvider = nil

@@ -1,12 +1,9 @@
--- Inquerier: SQL Server and Postgres queries, a plugin of my own meant to replace dadbod
--- (plugins/database.lua), which stays beside it on <Leader>db. Its queries run through a .NET
+-- Inquerier: SQL Server and Postgres queries, a plugin of my own. Its queries run through a .NET
 -- process of its own (:Inquerier build, once and after changing its C#), so nothing it waits for
 -- freezes NeoVim, and its connections and passwords are in locksmith (:Inquerier import copies
--- dadbod's). Loaded only where the code folder has its checkout: it isn't on GitHub.
+-- those dadbod left). Loaded only where the code folder has its checkout: it isn't on GitHub.
 --
--- They share the folders of auto-saved and saved queries. The drawer in the tab says whose a query
--- opened there is, and b:inquerier marks the buffers Inquerier took (config/dbui_buffers.lua,
--- config/sql_dialect.lua). :Steward inquerier edits the opts below
+-- b:inquerier marks the buffers it took (config/sql_dialect.lua). :Steward inquerier edits the opts below
 return {
   'thomazmoura/inquerier.nvim',
   cond = vim.fn.isdirectory(vim.fn.expand(vim.env.CODE_FOLDER or '~/code') .. '/inquerier.nvim') == 1,
@@ -16,9 +13,15 @@ return {
   build = function() require('inquerier.backend').build(true) end,
   keys = {
     -- In a new tab; the tmux picker's "Inquerier (database)" pane is :Inquerier alone, its only one
-    { '<Leader>DB', '<cmd>Inquerier<cr>', desc = 'Inquerier (database)' },
+    { '<Leader>db', '<cmd>Inquerier<cr>', desc = 'Inquerier (database)' },
   },
   opts = {
+    -- Under <Leader>d like the rest, not the plugin's <Leader>D. In a query, da takes the place of
+    -- config/sql_dialect.lua's, and the plugin's own ds (save) that of the debugger's stop
+    keymaps = {
+      new = '<Leader>dn',
+      alias = '<Leader>da',
+    },
     folders = {
       queries = '~/.shared/sql-queries',
       saved = '~/.shared/sql-saved-queries',
