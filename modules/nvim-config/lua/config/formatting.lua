@@ -23,6 +23,12 @@ buffer_map({ 'json', 'jsonc' }, function()
   vim.lsp.buf.format()
 end, 'JsonFormat')
 
+-- SQL: sqlserver_assist or postgres_assist (plugins/lsp.lua). A long script, or a server just
+-- started, may take more than the second NeoVim waits by default
+buffer_map('sql', function()
+  vim.lsp.buf.format({ timeout_ms = 10000 })
+end, 'SqlFormat')
+
 -- Angular templates: the LSP formats, but leaves the @if/@else blocks of
 -- Angular 17's control flow unindented, so indent inside their braces
 buffer_map('html', function()

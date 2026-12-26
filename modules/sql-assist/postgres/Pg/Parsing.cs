@@ -317,7 +317,7 @@ public static class Parsing
     // The statements, cut where psql cuts them: at a ';' outside parentheses and outside the
     // BEGIN ... END of a BEGIN ATOMIC body, which psql tracks by counting BEGIN and CASE after
     // a statement's first word against END
-    static List<List<Token>> Statements(List<Token> tokens)
+    public static List<List<Token>> Statements(List<Token> tokens)
     {
         var statements = new List<List<Token>>();
         var current = new List<Token>();

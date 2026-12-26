@@ -11,7 +11,7 @@ public static class Parsing
     // A token other than whitespace and comments, and whether a statement can start at it
     struct Token { public int Start, End; public bool Go, Leads; }
 
-    static readonly TSqlParser Parser = Newest();
+    internal static readonly TSqlParser Parser = Newest();
 
     // The newest T-SQL the DLL knows (TSql180Parser in ScriptDom 18), with quoted identifiers on
     static TSqlParser Newest()

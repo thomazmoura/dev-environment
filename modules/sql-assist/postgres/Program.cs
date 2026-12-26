@@ -3,8 +3,9 @@
 using StreamJsonRpc;
 using SqlAssist;
 using SqlAssist.Postgres;
+using SqlAssist.Postgres.Pg;
 
-var dialect = new Dialect("postgres-assist", new PostgresConnections(),
+var dialect = new Dialect("postgres-assist", new PostgresConnections(), new PgFormatter(),
     SqlAssist.Postgres.CodeActions.CodeActions.All, SqlAssist.Postgres.Completions.Completions.All);
 return await Host.Run(dialect, server => new PostgresMethods(server));
 

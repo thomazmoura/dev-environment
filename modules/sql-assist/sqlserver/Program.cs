@@ -6,7 +6,7 @@ using SqlAssist;
 using SqlAssist.SqlServer;
 using SqlAssist.SqlServer.TSql;
 
-var dialect = new Dialect("sqlserver-assist", new SqlServerConnections(),
+var dialect = new Dialect("sqlserver-assist", new SqlServerConnections(), new TSqlFormatter(),
     SqlAssist.SqlServer.CodeActions.CodeActions.All, SqlAssist.SqlServer.Completions.Completions.All);
 return await Host.Run(dialect, server => new SqlServerMethods(server));
 

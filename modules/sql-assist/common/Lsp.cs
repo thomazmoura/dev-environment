@@ -42,6 +42,10 @@ public record CompletionItem(
     CompletionItemLabelDetails? LabelDetails = null, string? Documentation = null);
 public record CompletionList(bool IsIncomplete, CompletionItem[] Items);
 
+public record FormattingOptions(int TabSize, bool InsertSpaces);
+// Range: rangeFormatting's only
+public record DocumentFormattingParams(TextDocumentIdentifier TextDocument, FormattingOptions Options, Range? Range = null);
+
 // window/showMessage
 public record ShowMessageParams(int Type, string Message);
 

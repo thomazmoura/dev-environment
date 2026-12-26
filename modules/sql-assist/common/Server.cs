@@ -1,6 +1,6 @@
 // The LSP methods every sql-assist server answers (the protocol is in ../README.md): the
 // lifecycle, the documents' text, code actions (the dialect's CodeActions) offered then
-// resolved, and completion (its Completions). Each dialect adds its own methods (Host.Run):
+// resolved, completion (its Completions) and formatting (its Formatter). Each dialect adds its own methods (Host.Run):
 // its <dialect>/connection calls SetConnection.
 using System.Text.Json;
 using StreamJsonRpc;
@@ -35,6 +35,8 @@ public sealed class Server(JsonRpc rpc, Dialect dialect)
             {
                 triggerCharacters = dialect.Completions.SelectMany(c => c.TriggerCharacters).Distinct(),
             },
+            documentFormattingProvider = true,
+            documentRangeFormattingProvider = true,
         },
         serverInfo = new { name = dialect.Name },
     };
@@ -142,6 +144,24 @@ public sealed class Server(JsonRpc rpc, Dialect dialect)
             }
         }
         return new CompletionList(false, items.ToArray());
+    }
+
+    [JsonRpcMethod("textDocument/formatting")]
+    public TextEdit[] Format(DocumentFormattingParams p) => Format(p, 0, int.MaxValue);
+
+    [JsonRpcMethod("textDocument/rangeFormatting")]
+    public TextEdit[] FormatRange(DocumentFormattingParams p)
+    {
+        var document = Open(p.TextDocument.Uri);
+        return Format(p, document.Offset(p.Range!.Start), document.Offset(p.Range.End));
+    }
+
+    TextEdit[] Format(DocumentFormattingParams p, int from, int to)
+    {
+        var (edits, unread) = dialect.Formatter.Format(Open(p.TextDocument.Uri), p.Options, from, to);
+        if (unread > 0)
+            Show(MessageType.Warning, $"Format: {unread} statement{(unread == 1 ? "" : "s")} left as written, with syntax the parser doesn't read");
+        return edits.ToArray();
     }
 
     // The open document, for the dialect's own methods too

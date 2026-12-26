@@ -10,9 +10,46 @@ to SSMS. Each one runs next to its dialect's server, not instead of it:
 
 `common/` holds what both share, compiled into each (`<Compile Include="../common/**/*.cs">`):
 the LSP plumbing (`Host.cs`, `Server.cs`, `Lsp.cs`, `Documents.cs`), `Hardening.cs`, the
-connections' cache (`Connections.cs`), and the features' logic (`Features/`), which each
-dialect fills with its parser, its catalog's queries and its quoting. A VS Code extension would
+connections' cache (`Connections.cs`), the formatter (`Formatting/`) and the features' logic
+(`Features/`), which each dialect fills with its parser, its catalog's queries and its quoting. A VS Code extension would
 go in `vscode/` (see below).
+
+## Formatting
+
+Both servers format (`<Leader>f` in NeoVim, `gq` for the lines selected), instead of the
+dialects' own servers, whose formatting NeoVim turns off:
+
+```sql
+SELECT
+  o.Id,
+  c.Name AS "Customer"
+FROM Orders o
+INNER JOIN Customers c
+  ON c.Id = o.CustomerId
+    AND c.Active = 1
+WHERE o.Total > 0
+  AND o.Id IN (
+    SELECT OrderId
+    FROM Payments
+  )
+GROUP BY o.Id
+```
+
+- Each clause starts a line. One element stays on it (`GROUP BY o.Id`); each of several gets a
+  line of its own, indented.
+- `ON`, `AND` and `OR` start a line. What is in parentheses, and a `CASE`, stays on its line
+  while it fits in 100 columns. A subquery never does.
+- Keywords are written in upper case, and T-SQL's built-in functions. Names, types and
+  Postgres' functions stay as written.
+- Only queries are laid out (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), also those in a
+  procedure, an `IF` or a view. The rest (`DECLARE`, `CREATE TABLE`, `MERGE`, `$$` bodies...) is
+  left as written, and so is a statement that doesn't parse, with a warning.
+- Only spaces, line breaks and case change. `Formatter.cs` reads each query again once laid out,
+  and leaves it as it was if its tokens or comments aren't the same.
+
+The rules are in `common/Formatting/Layout.cs`; each dialect's formatter (`TSqlFormatter.cs`,
+`PgFormatter.cs`) tells it the tokens and where the queries are. The indentation is the client's
+(`shiftwidth`).
 
 ## What sqlserver-assist does
 
@@ -90,17 +127,18 @@ Standard LSP over stdio, with positions in UTF-16 (LSP's default):
 
 | Method | Direction | |
 |---|---|---|
-| `initialize` | → | Capabilities: full text sync, `codeActionProvider` with `resolveProvider`, `completionProvider` with the trigger characters |
+| `initialize` | → | Capabilities: full text sync, `codeActionProvider` with `resolveProvider`, `completionProvider` with the trigger characters, `documentFormattingProvider`, `documentRangeFormattingProvider` |
 | `textDocument/didOpen`, `didChange`, `didClose` | → | The whole text each time |
 | `textDocument/codeAction` | → | The actions offered at the range's start. No edit, just `data: { id, uri, version, position }` |
 | `codeAction/resolve` | → | Does the work and returns `edit.documentChanges`, versioned so a stale edit is refused. Failures come back as an LSP error with a message |
+| `textDocument/formatting`, `rangeFormatting` | → | One edit per query that changes. A range formats the queries it touches, whole |
 | `textDocument/completion` | → | Items with a `textEdit` over the word typed |
-| `window/showMessage` | ← | A completion's failure (unreachable server...) |
+| `window/showMessage` | ← | A completion's failure (unreachable server...), statements the formatting left as written |
 | `sqlserver/connection` | → | sqlserver-assist. Notification `{ textDocument: { uri }, connectionString: string \| null }`: the document's SqlClient connection string, or none |
 | `postgres/connection` | → | postgres-assist. The same, with an Npgsql connection string |
 | `sqlserver/statements` | → | sqlserver-assist. Request `{ textDocument, position }` → `Range[]`: the statements of the position's GO batch, up to the first one ending past it. A statement that doesn't parse is still one: what lies between the ones around it |
 
-Without a connection, the parse-only parts still work (`sqlserver/statements`, "Toggle ;",
+Without a connection, the parse-only parts still work (formatting, `sqlserver/statements`, "Toggle ;",
 offering "Expand *"). The ones that need the database do nothing, or say why.
 
 ## Secrets

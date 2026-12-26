@@ -242,27 +242,28 @@ return {
       -- SQL: the servers claim the sql filetype, so they are not in
       -- vim.lsp.enable: config/sql_dialect.lua starts the ones matching each
       -- buffer's dadbod connection or syntax. SqlToolsService and the Postgres
-      -- server need no database for syntax errors and formatting.
+      -- server need no database for syntax errors.
       local function sql_root(bufnr, on_dir)
         on_dir(vim.fs.root(bufnr, { 'postgres-language-server.jsonc', '.git' }) or vim.fn.getcwd())
       end
       -- sql buffers complete from dadbod and sqlserver_assist or postgres_assist only (blink's
-      -- sql_assist source)
-      local function no_completion(client) client.server_capabilities.completionProvider = nil end
+      -- sql_assist source), and are formatted by those two only
+      local function leave_to_assist(client)
+        client.server_capabilities.completionProvider = nil
+        client.server_capabilities.documentFormattingProvider = nil
+        client.server_capabilities.documentRangeFormattingProvider = nil
+      end
 
       -- Postgres: a project's own postgres-language-server.jsonc, or else
-      -- these settings (it doesn't format without either). They are layered
-      -- over the file, so a project's are left alone. Not --config-path: the
+      -- these settings. They are layered over the file, so a project's are left alone. Not --config-path: the
       -- server is a daemon shared by every NeoVim, started with the first one's.
       vim.lsp.config('postgres_lsp', {
         cmd = { home .. '/.language-servers/postgres/postgres-language-server', 'lsp-proxy' },
         root_dir = sql_root,
         on_init = function(client)
-          no_completion(client)
+          leave_to_assist(client)
           if vim.uv.fs_stat(client.root_dir .. '/postgres-language-server.jsonc') then return end
           client.settings = {
-            -- As the SQL Server formatter does; x::int stays x::int, not CAST(x AS int)
-            format = { enabled = true, keywordCase = 'upper', castStyle = 'operator' },
             db = { disableConnection = true },
           }
           client:notify('workspace/didChangeConfiguration', { settings = client.settings })
@@ -270,28 +271,16 @@ return {
       })
 
       -- SQL Server: SqlToolsService, the server behind VS Code's mssql
-      -- extension. Formatter options: format.options in its
-      -- SqlFormatterOptions.cs (mssql.nvim documents the older ones)
+      -- extension
       vim.lsp.config('sqlserver_ls', {
         cmd = { home .. '/.language-servers/sqlserver/MicrosoftSqlToolsServiceLayer' },
         filetypes = { 'sql' },
         root_dir = sql_root,
-        on_init = no_completion,
-        settings = {
-          mssql = {
-            format = {
-              options = {
-                builtInFunctionCasing = 'Uppercase',
-                -- Else a GO ending the file is dropped
-                persistTrailingGo = true,
-              },
-            },
-          },
-        },
+        on_init = leave_to_assist,
       })
 
       -- SQL Server: our own server (modules/sql-assist), for what SqlToolsService
-      -- lacks: "Expand *" and "Toggle ;" in the code actions (<Leader>.), join
+      -- lacks: the formatting (<Leader>f, gq), "Expand *" and "Toggle ;" in the code actions (<Leader>.), join
       -- conditions and INSERT column lists in the completion, the statements of
       -- <Leader>r. Without the .NET diagnostics server, which would let other
       -- processes read the passwords it holds (see its Hardening.cs)
@@ -327,7 +316,7 @@ return {
         end,
       })
       -- Postgres: our own server (modules/sql-assist), as sqlserver_assist is for SQL
-      -- Server: "Expand *" in the code actions, join conditions and INSERT column lists
+      -- Server: the formatting, "Expand *" in the code actions, join conditions and INSERT column lists
       -- in the completion. No "Toggle ;" (Postgres requires it) and no statements (<Leader>r
       -- cuts them in Lua, config/sql_split_postgres.lua). Without the .NET diagnostics server
       vim.lsp.config('postgres_assist', {

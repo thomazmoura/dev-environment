@@ -43,4 +43,4 @@ public interface ICompletion
 }
 
 // A server of sql-assist: its name, its connections (SqlClient, Npgsql...), and its features
-public sealed record Dialect(string Name, Connections Connections, ICodeAction[] CodeActions, ICompletion[] Completions);
+public sealed record Dialect(string Name, Connections Connections, Formatter Formatter, ICodeAction[] CodeActions, ICompletion[] Completions);
