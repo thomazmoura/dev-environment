@@ -14,7 +14,11 @@ return {
       { '<Leader>E', '<cmd>Drawer open<cr>', desc = 'Focus file explorer' },
       { '<Leader><C-e>', '<cmd>Drawer reveal<cr>', desc = 'Reveal file in explorer' },
     },
-    opts = {},
+    -- :Steward drawer settings edits them
+    opts = {
+      -- From the top. Inquerier's connections are only in its tab; without its name they are off
+      sections = { 'inquerier', 'files' },
+    },
   },
 
   {

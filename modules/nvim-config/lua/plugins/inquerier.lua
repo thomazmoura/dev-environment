@@ -8,7 +8,8 @@ return {
   'thomazmoura/inquerier.nvim',
   cond = vim.fn.isdirectory(vim.fn.expand(vim.env.CODE_FOLDER or '~/code') .. '/inquerier.nvim') == 1,
   -- The encrypted store holding the connections and passwords, unlocked once per NeoVim
-  dependencies = { 'thomazmoura/locksmith.nvim' },
+  -- And the drawer its connections are a section of (plugins/editor.lua)
+  dependencies = { 'thomazmoura/locksmith.nvim', 'thomazmoura/drawer.nvim' },
   cmd = 'Inquerier',
   build = function() require('inquerier.backend').build(true) end,
   keys = {
