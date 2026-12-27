@@ -398,12 +398,12 @@ pane_kind() {
       kind_command="nvim --cmd 'let g:no_statusline = 1' -c '$startup'"
       ;;
     "Inquerier (database)")
-      # NeoVim with inquerier.nvim's drawer as the only tab
+      # NeoVim with inquerier.nvim on and its windows open
       # (nvim-config/lua/plugins/inquerier.lua). Through pwsh like NeoVim, and
       # with its status bar, which shows the connection and any open
       # transaction. Single quotes: pwsh_invocation wraps the whole command in
       # double ones.
-      kind_command="nvim -c 'Inquerier alone'"
+      kind_command="nvim -c 'Inquerier'"
       ;;
     Codex) kind_command="codex" ;;
     "Open Code") kind_command="nvs use latest && opencode" ;;

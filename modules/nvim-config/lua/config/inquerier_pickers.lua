@@ -1,5 +1,5 @@
 -- <Leader>/ (<C-p>) and <Leader>* (<C-f>), telescope's find_files and live_grep, from
--- plugins/telescope.lua. In inquerier.nvim's tab (a window of the drawer in it), a file that would
+-- plugins/telescope.lua. With inquerier.nvim's connections in the tab's drawer, a file that would
 -- open without a database connection is listed muted (InquerierPickerMuted, Comment by default),
 -- as its connectable() tells. Elsewhere, unchanged
 local M = {}

@@ -13,8 +13,10 @@ return {
   cmd = 'Inquerier',
   build = function() require('inquerier.backend').build(true) end,
   keys = {
-    -- In a new tab; the tmux picker's "Inquerier (database)" pane is :Inquerier alone, its only one
-    { '<Leader>db', '<cmd>Inquerier<cr>', desc = 'Inquerier (database)' },
+    -- A mode, on or off in every tab. The tmux picker's "Inquerier (database)" pane is :Inquerier,
+    -- which opens its windows too, as dB does
+    { '<Leader>db', '<cmd>Inquerier toggle<cr>', desc = 'Inquerier (database) on or off' },
+    { '<Leader>dB', '<cmd>Inquerier restore<cr>', desc = 'Inquerier (database) with all its windows' },
   },
   opts = {
     -- Under <Leader>d like the rest, not the plugin's <Leader>D. In a query, da takes the place of

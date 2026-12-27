@@ -16,7 +16,7 @@ return {
     },
     -- :Steward drawer settings edits them
     opts = {
-      -- From the top. Inquerier's connections are only in its tab; without its name they are off
+      -- From the top. Inquerier's connections are only there while it is on; without its name, never
       sections = { 'inquerier', 'files' },
     },
   },
