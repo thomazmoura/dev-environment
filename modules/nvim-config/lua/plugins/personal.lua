@@ -61,7 +61,7 @@ return {
         ['Em Andamento'] = 'Function',
         ['A Ser Feito'] = 'DiagnosticHint',
         ['Backlog'] = 'Special',
-        ['Bloqueado'] = 'NvimTreeDiagnosticErrorIcon',
+        ['Bloqueado'] = 'DiagnosticError',
         ['Feito'] = 'Identifier',
         ['Homologação'] = 'Debug',
         ['Entregue'] = 'LspCodeLens',

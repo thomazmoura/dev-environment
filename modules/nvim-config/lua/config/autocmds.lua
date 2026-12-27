@@ -53,6 +53,7 @@ M.markview_filetypes = { markdown = true, quarto = true, rmd = true, typst = tru
 -- Filetypes that conceal on purpose (markview's or their own ftplugin's)
 local concealing_filetypes = vim.tbl_extend('force', M.markview_filetypes, {
   help = true, man = true, rust = true, tex = true, latex = true, norg = true, org = true,
+  drawer = true,
 })
 
 function M.apply_conceal()

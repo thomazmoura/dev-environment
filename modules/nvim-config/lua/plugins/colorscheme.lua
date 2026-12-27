@@ -15,9 +15,6 @@ return {
       -- for the Termux exception)
       set('Normal', { bg = 'NONE' })
       set('NormalNC', { bg = 'NONE' })
-      set('NvimTreeNormal', { bg = 'NONE' })
-      set('NvimTreeNormalNC', { bg = 'NONE' })
-      set('NvimTreeWinSeparator', { bg = 'NONE', fg = '#414868' })
       set('VertSplit', { bg = 'NONE', fg = '#414868' })
       -- ...but not behind the command line and the numbers
       set('MsgArea', { bg = '#1a1b26' })

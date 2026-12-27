@@ -13,7 +13,7 @@
 
 local active = '#24283b'
 local inactive = '#1a1b26'
-local groups = { 'Normal', 'NormalNC', 'NvimTreeNormal', 'NvimTreeNormalNC' }
+local groups = { 'Normal', 'NormalNC' }
 
 local opaque = false
 local focused = true

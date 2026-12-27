@@ -1,24 +1,20 @@
 return {
-  -- File explorer. Not lazy, so that `nvim <dir>` opens it in place of netrw.
+  -- File explorer, a plugin of my own: a tree of folds edited as text, as Workhorse's screens are
+  -- (<Leader><Leader> or :w saves the renames, moves and deletions, once confirmed). Not lazy, so
+  -- that `nvim <dir>` opens it in place of netrw. Loaded only where the code folder has its
+  -- checkout: it isn't on GitHub.
   {
-    'nvim-tree/nvim-tree.lua',
+    'thomazmoura/drawer.nvim',
+    cond = vim.fn.isdirectory(vim.fn.expand(vim.env.CODE_FOLDER or '~/code') .. '/drawer.nvim') == 1,
     lazy = false,
     dependencies = { 'nvim-tree/nvim-web-devicons' },
     keys = {
-      { '<C-e>', '<cmd>NvimTreeToggle<cr>', desc = 'File explorer' },
-      { '<Leader>e', '<cmd>NvimTreeToggle<cr>', desc = 'File explorer' },
-      { '<Leader>E', '<cmd>NvimTreeFocus<cr>', desc = 'Focus file explorer' },
-      { '<Leader><C-e>', '<cmd>NvimTreeFindFile<cr>', desc = 'Reveal file in explorer' },
+      { '<C-e>', '<cmd>Drawer toggle<cr>', desc = 'File explorer' },
+      { '<Leader>e', '<cmd>Drawer toggle<cr>', desc = 'File explorer' },
+      { '<Leader>E', '<cmd>Drawer open<cr>', desc = 'Focus file explorer' },
+      { '<Leader><C-e>', '<cmd>Drawer reveal<cr>', desc = 'Reveal file in explorer' },
     },
-    opts = {
-      update_focused_file = { enable = true, update_root = false },
-      -- Too slow on large trees
-      diagnostics = { enable = false },
-      actions = {
-        open_file = { window_picker = { enable = false } },
-      },
-      view = { width = 50 },
-    },
+    opts = {},
   },
 
   {
@@ -75,12 +71,14 @@ return {
     opts = {
       enabled = true,
       trigger_events = { 'InsertLeave', 'TextChanged', 'BufLeave' },
-      -- Not in Workhorse buffers: there :w sends the changes to Azure DevOps
+      -- Not in Workhorse buffers, where :w sends the changes to Azure DevOps, nor in the
+      -- drawer, where it asks to move and delete files
       condition = function(buf)
         if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].modifiable then
           return false
         end
         return not vim.bo[buf].filetype:match('^workhorse')
+          and vim.bo[buf].filetype ~= 'drawer'
           and not vim.api.nvim_buf_get_name(buf):find('Workhorse|', 1, true)
       end,
     },

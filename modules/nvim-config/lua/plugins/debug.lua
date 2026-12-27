@@ -57,7 +57,7 @@ end
 table.insert(session_keys, { 'gH', inspect, 'Debug: inspect the value under the cursor' })
 -- <CR> too, in file buffers: special ones (quickfix, terminal, the command-line
 -- window) keep Vim's own <CR>. Plugins' buffer-local <CR> (dap-ui's expand,
--- nvim-tree, Trouble) wins over this anyway
+-- drawer.nvim, Trouble) wins over this anyway
 table.insert(session_keys, { '<CR>', function()
   if vim.bo.buftype ~= '' then
     vim.api.nvim_feedkeys(vim.v.count1 .. vim.keycode('<CR>'), 'n', false)
