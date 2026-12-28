@@ -54,7 +54,8 @@ The rules are in `common/Formatting/Layout.cs`; each dialect's formatter (`TSqlF
 ## What sqlserver-assist does
 
 - **Code actions** (`<Leader>.` in NeoVim):
-  - **Expand \*** on a select list's `*` (or `o.*`): its columns, each with the table's alias,
+  - **Expand \*** (also `<CR>` or `<Tab>` on it, with an Inquerier connection) on a select
+    list's `*` (or `o.*`): its columns, each with the table's alias,
     from `sys.dm_exec_describe_first_result_set`, so views, CTEs, subqueries and APPLY expand
     as the server sees them.
   - **Toggle ;** on a statement (`<Leader>;`): ends it with a `;`, or takes its `;` away.
@@ -73,7 +74,7 @@ The rules are in `common/Formatting/Layout.cs`; each dialect's formatter (`TSqlF
 
 The same, for Postgres:
 
-- **Expand \*** (`<Leader>.`): the columns from the server's own description of the probe
+- **Expand \*** (`<Leader>.`, or `<CR>` or `<Tab>` on the `*`): the columns from the server's own description of the probe
   (Npgsql's `SchemaOnly`: parsed and planned, never run, in a read-only transaction), so
   views, subqueries, CTEs and `LATERAL` functions expand as Postgres sees them. Names are
   quoted as `quote_ident()` would, from the server's `pg_get_keywords()`.

@@ -227,6 +227,8 @@ function M.setup()
       local buf = args.buf
       -- The menu after a join's ON and an INSERT's '(', which these servers fill
       require('config.sql_completion_triggers').attach(buf)
+      -- <CR> and <Tab> on a *: these servers' "Expand *"
+      require('config.sql_expand_star').attach(buf)
       -- Scheduled: Inquerier sets b:inquerier around the edit that fires this
       vim.schedule(function() M.refresh(buf) end)
 
