@@ -52,22 +52,6 @@ retry_seconds=10
 # left, and the stash would be stranded.
 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/Switch-PaneZoom.sh" --sweep || true
 
-# only_feeds <window> [except]
-# True when every live pane of <window> but <except> is a Git or Agents feed or
-# the notes pane --
-# labels rather than @layout_role, so a feed opened with prefix+r/R counts
-# too -- or when there is no such pane at all.
-only_feeds() {
-  local window=$1 except=${2:-} id pane_dead label
-  while IFS='|' read -r id pane_dead label; do
-    [ "$id" != "$except" ] && [ "$pane_dead" != 1 ] || continue
-    case "$label" in
-      Git | Agents | Notes) ;;
-      *) return 1 ;;
-    esac
-  done < <(tmux list-panes -t "$window" -F '#{pane_id}|#{pane_dead}|#{@pane_label}' 2>/dev/null)
-}
-
 if [ -n "$dead" ]; then
   # '|' rather than spaces: read collapses runs of whitespace, which would
   # shift the fields of a window that has no @layout_window.

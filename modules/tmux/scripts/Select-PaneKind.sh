@@ -24,7 +24,10 @@
 # a split: prefix+c opens a picker that way, in place of tmux's bare new-window.
 # With -r it takes -t's own place instead: whatever runs there is killed and
 # the pane respawned as the kind, at the very same bounds -- prefix+S-Space
-# turns the pane into a fresh picker that way, a quick NeoVim reset.
+# turns the pane into a fresh picker that way, a quick NeoVim reset. When that
+# pane is the only one in a laid-out window but the Git, Agents and Notes panes,
+# it becomes the project's pane.open instead, as it does when it closes
+# (main_pane_kind), and a picker only without one.
 # Besides -r, a new pane is the only way to get one outside a new session:
 # nothing types the picker into a pane that is already there.
 #
@@ -38,7 +41,8 @@
 #   -v            with a kind: split below instead of to the right
 #   -w            with a kind: open it in a new window instead of a split
 #   -r            with a kind: replace the target pane with it instead of a split
-#   kind          one of PANE_KINDS, or Picker for a new pane that asks;
+#   kind          one of PANE_KINDS, or Picker for a new pane that asks (with
+#                 -r on a window's last content pane, the project's pane.open);
 #                 omitted, this pane asks
 set -euo pipefail
 
@@ -86,6 +90,12 @@ if [ -n "$kind" ]; then
   # Always local, like the layout's picker: fzf runs here, and the pane hands
   # what it becomes to pane_command itself.
   if [ "$kind" = Picker ]; then
+    if [ -n "$replace" ] && is_last_content_pane "$origin"; then
+      main_pane_kind "$origin"
+      replace_pane "$origin" "$opened" "$opened_command" >/dev/null
+      tmux set -p -t "$origin" @layout_role "$opened_role"
+      exit 0
+    fi
     open "Picker" "bash ~/.modules/tmux/scripts/Select-PaneKind.sh"
     exit 0
   fi

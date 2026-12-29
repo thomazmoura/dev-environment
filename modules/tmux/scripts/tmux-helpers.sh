@@ -443,8 +443,9 @@ pane_setting() {
 
 # main_pane_kind <pane>
 # Sets opened, opened_command and opened_role to what the main pane of <pane>'s
-# window opens as when nothing else is there to work in -- in a new session, or
-# once the last pane but the radar column has closed: the project's pane.open,
+# window opens as when nothing else is there to work in -- in a new session, once
+# the last pane but the radar column has closed, or when prefix+S-Space replaces
+# that pane: the project's pane.open,
 # or the picker when it has none. The role is the @layout_role the picker leaves
 # a pane it turned into that kind: NeoVim's, or none (empty).
 main_pane_kind() {
@@ -461,6 +462,37 @@ main_pane_kind() {
   pane_kind "$pane" "$opened"
   opened_command=$kind_command
   [ -n "$kind_local" ] || opened_command="$(pane_command "$pane" "$kind_command" "$kind_no_exit" "$kind_no_pwsh")"
+}
+
+# only_feeds <window> [except]
+# True when every live pane of <window> but <except> is a Git or Agents feed or
+# the notes pane --
+# labels rather than @layout_role, so a feed opened with prefix+r/R counts
+# too -- or when there is no such pane at all.
+only_feeds() {
+  local window=$1 except=${2:-} id pane_dead label
+  while IFS='|' read -r id pane_dead label; do
+    [ "$id" != "$except" ] && [ "$pane_dead" != 1 ] || continue
+    case "$label" in
+      Git | Agents | Notes) ;;
+      *) return 1 ;;
+    esac
+  done < <(tmux list-panes -t "$window" -F '#{pane_id}|#{pane_dead}|#{@pane_label}' 2>/dev/null)
+}
+
+# is_last_content_pane <pane>
+# True when <pane> is the one pane to work in of a laid-out window: every other
+# one is a feed or the notes pane, and it is not one itself. Not in a window
+# zoomed with prefix+z, whose other panes are only parked elsewhere.
+is_last_content_pane() {
+  local pane=$1 layout_window zoomed label
+  IFS='|' read -r layout_window zoomed label < <(tmux display-message -p -t "$pane" \
+    '#{@layout_window}|#{@zoom_stash}|#{@pane_label}')
+  [ "$layout_window" = yes ] && [ -z "$zoomed" ] || return 1
+  case "$label" in
+    Git | Agents | Notes) return 1 ;;
+  esac
+  only_feeds "$pane" "$pane"
 }
 
 # has_notes <pane>
