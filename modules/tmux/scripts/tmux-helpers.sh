@@ -421,8 +421,8 @@ pane_kind() {
 
 # pane_setting <pane> <open|picker>
 # Prints the kind project-settings.json sets for <pane>'s session
-# (project_settings.py): what a new session opens on (open) or what its picker
-# offers first (picker). Nothing when it is not set, or is not in PANE_KINDS --
+# (project_settings.py): what its main pane opens as (open, see main_pane_kind)
+# or what its picker offers first (picker). Nothing when it is not set, or is not in PANE_KINDS --
 # which says so in the status line -- and nothing for an open of Picker, which
 # is what not setting it means.
 pane_setting() {
@@ -439,6 +439,28 @@ pane_setting() {
     [ "$kind" != "$value" ] || { printf '%s' "$kind"; return 0; }
   done
   tmux display-message "project-settings.json: pane.$setting is not a pane kind: $value"
+}
+
+# main_pane_kind <pane>
+# Sets opened, opened_command and opened_role to what the main pane of <pane>'s
+# window opens as when nothing else is there to work in -- in a new session, or
+# once the last pane but the radar column has closed: the project's pane.open,
+# or the picker when it has none. The role is the @layout_role the picker leaves
+# a pane it turned into that kind: NeoVim's, or none (empty).
+main_pane_kind() {
+  local pane=$1
+  opened="$(pane_setting "$pane" open)"
+  opened_role=""
+  if [ -z "$opened" ]; then
+    # Always local: fzf runs here.
+    opened=Picker opened_role=picker
+    opened_command="bash ~/.modules/tmux/scripts/Select-PaneKind.sh"
+    return 0
+  fi
+  [ "$opened" != NeoVim ] || opened_role=neovim
+  pane_kind "$pane" "$opened"
+  opened_command=$kind_command
+  [ -n "$kind_local" ] || opened_command="$(pane_command "$pane" "$kind_command" "$kind_no_exit" "$kind_no_pwsh")"
 }
 
 # has_notes <pane>

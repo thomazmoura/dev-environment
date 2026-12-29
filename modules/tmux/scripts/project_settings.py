@@ -15,8 +15,9 @@
 The ones read here (pane_setting in tmux-helpers.sh), each a name in its
 PANE_KINDS:
 
-    pane.open      what the main pane of a new session is, or Picker (the
-                   default) to be asked (Set-NeovimLayout.sh)
+    pane.open      what the main pane is in a new session and once the last pane
+                   but the radar column closes, or Picker (the default) to be
+                   asked (Set-NeovimLayout.sh, Restore-PickerPane.sh)
     pane.picker    what the picker offers first, so what Enter alone picks;
                    NeoVim by default (Select-PaneKind.sh)
 

@@ -9,8 +9,8 @@
 # or the project's pane.picker setting (:Steward settings, project_settings.py),
 # which is listed first.
 # Enter on something that is not an option asks again; Esc or C-c closes the
-# pane, and Restore-PickerPane.sh puts a new picker back if that leaves the
-# window with nothing but the Git, Agents and Notes panes.
+# pane, and Restore-PickerPane.sh puts the project's pane.open, or a new picker,
+# back if that leaves the window with nothing but the Git, Agents and Notes panes.
 # Set-NeovimLayout.sh starts it in the main pane of every new session, so a
 # session opens on Git, Agents and this question rather than on a NeoVim you
 # may not want -- unless the project's pane.open setting answers it beforehand.
@@ -99,7 +99,7 @@ if [ -n "$kind" ]; then
 fi
 
 # No kind: this pane asks. Enter on something that is not an option brings the
-# list back; Esc or C-c ends the script and so closes the pane. Putting a picker
+# list back; Esc or C-c ends the script and so closes the pane. Putting a pane
 # back when that leaves the window with no content pane is the pane-died hook's
 # job (Restore-PickerPane.sh), not this loop's.
 require_tools tmux fzf

@@ -7,10 +7,10 @@
 # project's setup command instead. With -H it is the home layout: Paperboy's
 # inbox on the left half of the rest and Workhorse's last query on the right.
 #
-# A project can have a new session (-n) open on one of the picker's kinds
-# instead of asking: the pane.open setting (:Steward settings,
-# project_settings.py). Only then -- a picker that comes back later, once that
-# pane is closed, asks.
+# A project can have its main pane open as one of the picker's kinds instead of
+# asking: the pane.open setting (:Steward settings, project_settings.py). It
+# answers for a new session (-n) and whenever the radar column is all that is
+# left of a window; a picker opened on purpose (prefix+Space) still asks.
 #
 # A project that keeps a .notes file at the root of its repository gets a third
 # pane at the bottom of the radar column: that file in a nearly bare NeoVim (the Notes
@@ -29,8 +29,9 @@
 # unless -f asks for it. NeoVim's size is never enforced, and without -f neither
 # is its presence as long as something else holds its place (the picker, or
 # whatever it turned into); the main pane is only recreated when nothing does
-# -- the terminal reaching the top of the window, or the radar column being all
-# that is left -- and then as a picker, or as NeoVim with -f.
+# -- the terminal reaching the top of the window, which brings a picker, or the
+# radar column being all that is left, which brings the project's pane.open (a
+# picker without one) -- or as NeoVim with -f.
 #
 # Nothing is ever typed into a pane this script did not create, unless -n says
 # the caller has just created it: the pane a binding fires in may be running
@@ -63,7 +64,7 @@
 #   -k       leave the focus where it is, for the automatic repairs
 #            (Repair-Layouts.sh): the user is typing somewhere and the layout
 #            changing around them shouldn't take their keys elsewhere -- unless
-#            the repair brings the picker back, which is focused. Without
+#            the repair brings the main pane back, which is focused. Without
 #            it the focus goes to the main pane.
 #   target   any tmux target (pane id like %12, or "session:"). Defaults to the
 #            current pane.
@@ -84,7 +85,7 @@ force=""
 home=""
 new_window=""
 keep_focus=""
-new_picker=""
+new_main=""
 while getopts ":fnHk" option; do
   case "$option" in
     f) force="yes" ;;
@@ -152,7 +153,8 @@ if [ -n "$home" ]; then
 fi
 
 # A laid-out window is never left with nothing to work in: when its last pane
-# but the feeds closes, a picker takes that pane's place (Restore-PickerPane.sh,
+# but the feeds closes, the project's pane.open or a picker takes that pane's
+# place (Restore-PickerPane.sh,
 # from the pane-died and after-kill-pane hooks in common.conf). remain-on-exit
 # is what gives the hook a dead pane to respawn rather than a hole.
 queue set -w -t "$top" @layout_window yes
@@ -193,7 +195,6 @@ picker_command="bash ~/.modules/tmux/scripts/Select-PaneKind.sh"
 # New-SshSession.sh has just created -- so NeoVim goes through the same ssh a
 # new pane would, and the picker runs here as it always does.
 editor_line="$(closing_line "$nvim_command")"
-picker_line="$(closing_line "$picker_command")"
 
 # The home layout's two panes, as a new one runs them -- where the session does,
 # like NeoVim, since both are NeoVim (pane_kind's Paperboy and Workhorse).
@@ -213,6 +214,15 @@ fi
 # Records <pane> as the home layout's main pane, under paperboy or workhorse.
 set_home_main() {
   if [ "$home_main" = Paperboy ]; then paperboy=$1; else workhorse=$1; fi
+}
+
+# set_opened_role <pane>
+# Records <pane> under the role main_pane_kind gave it, if any.
+set_opened_role() {
+  case "$opened_role" in
+    neovim) neovim=$1 ;;
+    picker) picker=$1 ;;
+  esac
 }
 
 # The notes pane, as a new one runs it. Like NeoVim it runs where the session
@@ -449,18 +459,11 @@ if [ -n "$new_window" ] && [ -z "$git$agents$notes$terminal$neovim$picker$paperb
     set_home_main "$top"
     queue_label "$top" "$home_main"
     mark_role "$top" "${home_main,,}"
-  elif [ -z "$force" ] && opened="$(pane_setting "$top" open)" && [ -n "$opened" ]; then
-    # As the picker leaves a pane it turned into this kind: NeoVim's role, or
-    # none.
-    pane_kind "$top" "$opened"
-    opened_command=$kind_command
-    [ -n "$kind_local" ] || opened_command="$(pane_command "$top" "$kind_command" "$kind_no_exit" "$kind_no_pwsh")"
-    queue_label "$top" "$opened"
-    [ "$opened" != NeoVim ] || { neovim=$top; mark_role "$top" neovim; }
   elif [ -z "$force" ]; then
-    picker=$top
-    queue_label "$picker" "Picker"
-    mark_role "$picker" picker
+    main_pane_kind "$top"
+    queue_label "$top" "$opened"
+    [ -z "$opened_role" ] || mark_role "$top" "$opened_role"
+    set_opened_role "$top"
   else
     neovim=$top
     queue_label "$neovim" "NeoVim"
@@ -513,7 +516,8 @@ fi
 # the terminal has grown to the top of the window, or there is no pane at all
 # beside the radar column. Anything else there is the user's and stays -- a
 # picker still waiting for an answer included. It comes back as NeoVim with
-# -f and as a picker without. Plain splits, no sizes: the fixed panes are
+# -f; without, as the project's pane.open (main_pane_kind) when only the column
+# is left, and as a picker beside a terminal. Plain splits, no sizes: the fixed panes are
 # fitted below and the main pane gets the rest.
 #
 # main_split <target> [split-window args...]
@@ -526,9 +530,14 @@ main_split() {
   elif [ -n "$force" ]; then
     place_pane "$target" "NeoVim" neovim "$nvim_command" "$@"
     neovim=$placed
-  else
+  elif [ -n "$terminal" ]; then
     place_pane "$target" "Picker" picker "$picker_command" "$@"
-    picker=$placed new_picker=$placed
+    picker=$placed new_main=$placed
+  else
+    main_pane_kind "$target"
+    place_pane "$target" "$opened" "$opened_role" "$opened_command" "$@"
+    set_opened_role "$placed"
+    new_main=$placed
   fi
 }
 # The home layout's main pane is Paperboy. By the check at the top, a window without either holds only the
@@ -630,8 +639,6 @@ if [ -n "$fresh" ]; then
     queue send-keys -t "$top" "$(closing_line "$main_command")" C-m
   elif [ -n "$opened" ]; then
     queue send-keys -t "$top" "$(closing_line "$opened_command")" C-m
-  elif [ -n "$picker" ]; then
-    queue send-keys -t "$picker" "$picker_line" C-m
   else
     queue send-keys -t "$neovim" "$editor_line" C-m
   fi
@@ -641,15 +648,16 @@ fi
 # panes of the radar column by most-recently-active. Touching the git feed
 # makes that C-h land on Git instead of on the agent feed. With -k nothing is
 # selected: every pane above is placed with -d, so the focus never moved --
-# except to a picker this run brought back (main_split), which takes it even
+# except to a main pane this run brought back (main_split), which takes it even
 # then: the pane the user was in has just closed, and a picker that waits
-# unfocused for an answer goes unnoticed.
+# unfocused for an answer goes unnoticed. It is named first without -k too: a
+# pane.open other than NeoVim has no role to find it by.
 if [ -z "$keep_focus" ]; then
   [ -z "$git" ] || queue select-pane -t "$git"
-  queue select-pane -t "${paperboy:-${workhorse:-${neovim:-${picker:-$top}}}}"
-elif [ -n "$new_picker" ]; then
+  queue select-pane -t "${new_main:-${paperboy:-${workhorse:-${neovim:-${picker:-$top}}}}}"
+elif [ -n "$new_main" ]; then
   [ -z "$git" ] || queue select-pane -t "$git"
-  queue select-pane -t "$new_picker"
+  queue select-pane -t "$new_main"
 fi
 # The window -H made in the background, now that there is something in it.
 [ -z "${LAYOUT_SHOW_WINDOW:-}" ] || queue select-window -t "$top"

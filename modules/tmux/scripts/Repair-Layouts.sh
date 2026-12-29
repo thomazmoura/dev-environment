@@ -22,8 +22,9 @@
 # A window zoomed with prefix+z gets only its radar column fitted, and stays
 # zoomed (see Set-NeovimLayout.sh).
 #
-# Never moves the focus (Set-NeovimLayout.sh runs with -k), except to a picker
-# brought back above a terminal row that has grown to the top of the window.
+# Never moves the focus (Set-NeovimLayout.sh runs with -k), except to a main pane
+# brought back: a picker above a terminal row that has grown to the top of the
+# window, or the project's pane.open beside a radar column left alone.
 #
 # Usage: Repair-Layouts.sh
 #
