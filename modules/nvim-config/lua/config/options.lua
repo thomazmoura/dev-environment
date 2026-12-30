@@ -7,13 +7,17 @@ opt.relativenumber = true
 opt.colorcolumn = '120'
 opt.signcolumn = 'yes:1'
 opt.cursorline = true
--- The default fold, sign and number columns, plus a muted arrow (LineNrWrap,
--- plugins/colorscheme.lua) on the wrapped rows of a line; windows without
--- numbers keep just their fold and sign columns
-opt.statuscolumn = "%C%s%{%&nu || &rnu ? (v:virtnum > 0 ? '%=%#LineNrWrap#↪ ' : '%l ') : ''%}"
+-- The default fold, sign and number columns; windows without numbers keep just
+-- their fold and sign columns
+opt.statuscolumn = "%C%s%{%&nu || &rnu ? '%l ' : ''%}"
 
 -- Wrapping and indentation (per-filetype exceptions live in after/ftplugin)
 opt.linebreak = true
+-- Wrapped rows keep their line's indentation, then an arrow. Steward puts
+-- a blank before it in the windows with tree guides (its own and Workhorse's),
+-- where their │ run down past the wrapped rows
+opt.breakindent = true
+opt.showbreak = '↪ '
 opt.tabstop = 2
 opt.shiftwidth = 2
 opt.expandtab = true
