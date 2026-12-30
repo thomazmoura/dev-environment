@@ -18,8 +18,9 @@ return {
   -- Azure DevOps work items
   {
     'thomazmoura/workhorse.nvim',
-    -- The encrypted store holding the PAT, unlocked once per NeoVim
-    dependencies = { 'thomazmoura/locksmith.nvim' },
+    -- The encrypted store holding the PAT, unlocked once per NeoVim, and the engine of its forms
+    -- (without its checkout, see below, they only say to install it)
+    dependencies = { 'thomazmoura/locksmith.nvim', 'thomazmoura/steward.nvim' },
     cmd = 'Workhorse',
     keys = function()
       local keys = {
